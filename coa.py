@@ -1,6 +1,6 @@
 import json, re, csv, glob, collections, statistics
-exec(open('scripts/persia.py').read().split("M=[\"Noecker\"")[0].replace("print(","(lambda *a,**k:None)("))
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
+exec(open('scripts/persia.py').read().split("from members import M")[0].replace("print(","(lambda *a,**k:None)("))
+from members import M
 NA='NOT AVAILABLE'
 def w(n,rows):
     with open('out/'+n,'w',newline='') as f: d=csv.DictWriter(f,fieldnames=list(rows[0])); d.writeheader(); d.writerows(rows)
@@ -51,7 +51,7 @@ for i in ISS:
     for v in sp:
         maj='Y' if v['yeas']>v['nays'] else 'N'
         for m in M:
-            if v[m] not in ('A',maj): diss[m]+=1
+            if v[m] not in ('A','',maj): diss[m]+=1
     pos=CH[i][1]
     ci.append(dict(issue=i,keywords=KW[i],chamber_priority=CH[i][0],chamber_position=pos,value_frame=CH[i][2],
         votes=len(vs),unanimous_share=round(sum(not v['nays'] for v in vs)/len(vs),4) if vs else NA,splits=len(sp),

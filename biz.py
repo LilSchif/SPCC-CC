@@ -1,6 +1,6 @@
 import json, re, glob, collections, csv, datetime
 exec(open('scripts/actions.py').read().split('rows=[]')[0])
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
+from members import M
 BIZ=[
  ('Labor & wages', r'minimum wage|prevailing wage|labor standards|labor and community|wage rate|workers?\b|employment standard'),
  ('Housing & tenant rules', r'evict|tenant|rental|rent stabilization|\brent\b|landlord|shutoff'),

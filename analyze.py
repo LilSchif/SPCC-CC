@@ -1,29 +1,30 @@
 import json, collections, itertools
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
+from members import M
 R=json.load(open('out/votes.json'))
 for r in R: r['contested']=r['yeas']>0 and r['nays']>0; r['month']=r['date'][:7]
 out={}
 # per member
 mem={}
 for m in M:
-    v=[r[m] for r in R]
-    cont=[r for r in R if r['contested']]
+    RM=[r for r in R if r.get(m,'')!='']  # votes while she was on the council
+    v=[r[m] for r in RM]
+    cont=[r for r in RM if r['contested']]
     maj=lambda r:'Y' if r['yeas']>r['nays'] else 'N'
     cv=[r for r in cont if r[m]!='A']
-    mem[m]=dict(total=len(R),yea=v.count('Y'),nay=v.count('N'),absent=v.count('A'),
-        participation=round(100*(1-v.count('A')/len(R)),1),
+    mem[m]=dict(total=len(RM),yea=v.count('Y'),nay=v.count('N'),absent=v.count('A'),
+        participation=round(100*(1-v.count('A')/len(RM)),1) if RM else 0,
         contested_voted=len(cv),with_majority=sum(r[m]==maj(r) for r in cv),
         dissents=[dict(date=r['date'],file=r['file'],title=r['title'],vote=r[m],result=f"{r['yeas']}-{r['nays']}") for r in cont if r[m]!='A' and r[m]!=maj(r)],
         monthly={})
-    for mo in sorted({r['month'] for r in R}):
-        rs=[r for r in R if r['month']==mo]
+    for mo in sorted({r['month'] for r in RM}):
+        rs=[r for r in RM if r['month']==mo]
         mem[m]['monthly'][mo]=dict(n=len(rs),y=sum(r[m]=='Y' for r in rs),nay=sum(r[m]=='N' for r in rs),a=sum(r[m]=='A' for r in rs))
 out['members']=mem
 # agreement on contested votes
 agree={}
 cont=[r for r in R if r['contested']]
 for a,b in itertools.combinations(M,2):
-    both=[r for r in cont if r[a]!='A' and r[b]!='A']
+    both=[r for r in cont if r[a] not in ('A','') and r[b] not in ('A','')]
     agree[f"{a}|{b}"]=dict(n=len(both),agree=sum(r[a]==r[b] for r in both))
 out['agreement']=agree
 # council monthly

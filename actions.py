@@ -1,5 +1,5 @@
 import re, glob, os, json, collections
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
+from members import M
 MON={m:i for i,m in enumerate(['January','February','March','April','May','June','July','August','September','October','November','December'],1)}
 ITEM=re.compile(r'^(\d+)?\s*((?:RES PH|RES|Ord|RLH \w+|ABZA|APC|AO|PH|SR)\s*[\d-]*)\s{2,}(\S.*)')
 def clean(L):

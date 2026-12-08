@@ -20,7 +20,7 @@ print('items w/o lens',sum(not v['lenses'] for v in nv),'of',len(nv))
 print(collections.Counter(l for v in nv for l in v['lenses']))
 for v in nv:
     if not v['lenses']: print('  none:',v['file'],full.get((v['date'],v['file']),v['title'])[:90])
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
+from members import M
 LN=[n for n,_ in L]
 def w(n,rows,fields=None):
     with open('out/'+n,'w',newline='') as f: d=csv.DictWriter(f,fieldnames=list(rows[0]) if rows else fields); d.writeheader(); d.writerows(rows)
@@ -30,7 +30,7 @@ for m in M:
     ma=[a for a in A if a['member']==m]
     ml=collections.Counter(l for a in ma if a['action'] in LEAD for l in a['lenses']); mt=sum(ml.values()) or 1
     for l in LN:
-        vs=[v for v in nv if l in v['lenses']]
+        vs=[v for v in nv if l in v['lenses'] and v.get(m,'')!='']
         lm.append(dict(member=m,lens=l,lead=ml[l],share=round(ml[l]/mt,4),council_share=round(tot_lead[l]/tl,4),index=round((ml[l]/mt)/(tot_lead[l]/tl),3) if tot_lead[l] else 0,
             pushback=sum(1 for a in ma if a['action'] in PUSH and l in a['lenses']),nay=sum(v[m]=='N' for v in vs),absent=sum(v[m]=='A' for v in vs),votes=len(vs)))
 w('b_persia_member.csv',lm)

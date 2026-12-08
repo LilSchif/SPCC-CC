@@ -1,5 +1,5 @@
 (() => {
-  const M = ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman'];
+  const M = ((window.__COUNCIL__ || []).length ? window.__COUNCIL__.map((x) => x.m) : ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman']);
   const fInt = d3.format(','), fPct = d3.format('.0%'), fPct1 = d3.format('.1%');
   const fmt = { int: (v) => fInt(+v), pct: (v) => (v === '' ? '—' : fPct(+v)), text: (v) => v, x: (v) => d3.format('.1f')(+v) + '×' };
   const monthName = (m, f = '%b') => d3.utcFormat(f)(new Date(m + '-01T00:00:00Z'));

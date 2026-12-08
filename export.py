@@ -1,5 +1,5 @@
 import json, csv
-A=json.load(open('out/analysis.json')); M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
+A=json.load(open('out/analysis.json')); from members import M
 def w(name,rows):
     with open(f'out/{name}','w',newline='') as f:
         d=csv.DictWriter(f,fieldnames=list(rows[0])); d.writeheader(); d.writerows(rows)
@@ -14,5 +14,5 @@ for a in M:
   for b in M:
     if a==b: rows.append(dict(a=a,b=b,n='',agree='',share='')); continue
     k=f"{a}|{b}" if f"{a}|{b}" in A['agreement'] else f"{b}|{a}"; v=A['agreement'][k]
-    rows.append(dict(a=a,b=b,n=v['n'],agree=v['agree'],share=round(v['agree']/v['n'],4)))
+    rows.append(dict(a=a,b=b,n=v['n'],agree=v['agree'],share=round(v['agree']/v['n'],4) if v['n'] else ''))
 w('agreement.csv',rows)

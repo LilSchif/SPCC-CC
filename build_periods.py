@@ -1,8 +1,7 @@
 import json, csv, glob, collections, itertools
 exec(open('scripts/actions.py').read().split('rows=[]')[0])
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
-FULL={'Noecker':('Rebecca Noecker','Council President'),'Yang':('Nelsie Yang','Vice President'),'Kim':('HwaJeong Kim','Councilmember'),
-      'Bowie':('Anika Bowie','Councilmember'),'Jost':('Saura Jost','Councilmember'),'Johnson':('Cheniqua Johnson','Councilmember'),'Coleman':('Molly Coleman','Councilmember')}
+from members import M
+from members import FULL
 full={}
 for f in sorted(glob.glob('pdftxt/*.txt')):
     for it in items(f): full[(it['date'],it['file'])]=it['title']
@@ -22,14 +21,17 @@ for i,j in itertools.combinations_with_replacement(range(len(months)),2):
     lead=[a for a in acts if a['action'] in LEAD]; council=collections.Counter(a['topic'] for a in lead); ctot=sum(council.values()) or 1
     agree={}
     for a,b in itertools.permutations(M,2):
-        both=[v for v in splits if v[a]!='A' and v[b]!='A']; n=len(both); ag=sum(v[a]==v[b] for v in both)
+        both=[v for v in splits if v[a] not in ('A','') and v[b] not in ('A','')]; n=len(both); ag=sum(v[a]==v[b] for v in both)
         agree[(a,b)]=(n,ag)
         if a<b or True: pass
     for a,b in itertools.combinations(M,2):
         n,ag=agree[(a,b)]; PA.append(dict(**{'from':fr,'to':to},a=a,b=b,n=n,agree=ag,share=round(ag/n,4) if n else ''))
+    vs_all=vs
     for m in M:
+        vs=[v for v in vs_all if v.get(m,'')!='']  # votes while she served
+        if not vs: continue
         y=sum(v[m]=='Y' for v in vs); nn=sum(v[m]=='N' for v in vs); ab=sum(v[m]=='A' for v in vs)
-        cast=[v for v in splits if v[m]!='A']; maj=lambda v:'Y' if v['yeas']>v['nays'] else 'N'
+        cast=[v for v in splits if v[m] not in ('A','')]; maj=lambda v:'Y' if v['yeas']>v['nays'] else 'N'
         wm=sum(v[m]==maj(v) for v in cast)
         ma=collections.Counter(a['action'] for a in acts if a['member']==m)
         mc=collections.Counter(a['topic'] for a in lead if a['member']==m); mt=sum(mc.values())
@@ -51,6 +53,7 @@ for i,j in itertools.combinations_with_replacement(range(len(months)),2):
             top_focus=top,closest=cl[0] if cl else '—',closest_share=round(cl[2]/cl[1],4) if cl else '',farthest=fa[0] if fa else '—',farthest_share=round(fa[2]/fa[1],4) if fa else ''))
         for t in topics:
             tv=[v for v in vs if v['topic']==t]
+            tv=[v for v in tv if v.get(m,'')!='']
             if tv: PT.append(dict(**{'from':fr,'to':to},member=m,topic=t,yea=sum(v[m]=='Y' for v in tv),nay=sum(v[m]=='N' for v in tv),absent=sum(v[m]=='A' for v in tv),votes=len(tv)))
 # maxima per range for meter scales live in data
 mx={}

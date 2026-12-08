@@ -63,6 +63,14 @@ def main():
             print(r.stdout[-3000:]); print(r.stderr[-3000:])
             sys.exit(f'Step {step} failed.')
 
+    # a name in the roll calls that members.csv does not list: its votes are not counted until it is added
+    unk = json.load(open('out/unknown_members.json')) if os.path.exists('out/unknown_members.json') else {}
+    for name, dates in sorted(unk.items()):
+        when = ', '.join(d for d in dates if d)[:120] or 'unknown dates'
+        log(f'NEW NAME IN ROLL CALLS: Councilmember {name} ({len(dates)} meeting(s): {when})')
+        print(f'::warning title=New council member? Councilmember {name}::"Councilmember {name}" votes in the minutes ({when}) but is not in members.csv, so those votes are not counted yet. '
+              f'Add a row for {name} to members.csv (see Help > How to edit this site > When a new council member joins).', flush=True)
+
     # per-meeting figures for the library
     pv = json.load(open('out/pdf_votes.json'))
     sys.path.insert(0, 'scripts')

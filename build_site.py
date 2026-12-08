@@ -6,6 +6,9 @@ both are set automatically inside GitHub Actions.
 """
 import csv, datetime, html, io, json, os, re, shutil
 from urllib.parse import quote
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import members as MB  # the council list, from narrative/members.csv
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'build', 'out')
@@ -50,6 +53,9 @@ THEME = FONTS + '\n:root { --brand-logo: url(' + LOGO_URI + '); }\n' + THEME
 totals = list(csv.DictReader(open(os.path.join(OUT, 'totals.csv'))))[0]
 kp = list(csv.DictReader(open(os.path.join(OUT, 'b_kpis.csv'))))[0]
 FIRST, LAST, NEXT = totals['first_meeting'], totals['last_meeting'], kp.get('next_meeting', '')
+CURRENT = MB.current(LAST) or MB.current() or list(MB.M)   # members serving as of the latest minutes
+COUNCIL = [dict(m=m, full=MB.FULL[m][0], title=MB.FULL[m][1], ward=MB.WARD[m], color=MB.COLOR[m], current=m in CURRENT, champion=m in MB.CHAMPIONS) for m in MB.M]
+COUNCIL_JS = '<script>window.__COUNCIL__ = ' + json.dumps(COUNCIL).replace('</', '<\\/') + ';</script>'
 BUILT = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
 
 
@@ -156,9 +162,9 @@ def section_index():
             out.append(dict(t=text, p=title, h=href))
     for r in narr_rows('aide_interviews.csv'):
         if r['kind'] == 'theme': out.append(dict(t=r['heading'], p='What ward offices told us', h=f'research.html#t-{slug(r["heading"])}', d=r['text']))
-    for c in narr_rows('ward_contacts.csv'):
+    for c in council_contacts():
         w = c['ward']
-        txt = ' '.join(r['text'] for r in narr_rows('aide_interviews.csv') if r['ward'] == w and r['kind'] != 'theme')
+        txt = ' '.join(r['text'] for r in office_notes(narr_rows('aide_interviews.csv'), c['member'], w) if r['kind'] != 'theme')
         out.append(dict(t=f'{c["full_name"]}: Ward {w} office and contacts', p='What ward offices told us', h=f'research.html#member={c["member"]}', d=f'ward {w} office contact phone email {c["legislative_aide"]} {txt}'))
     for t in ('Three key goals', 'Yearly update guide', 'Update the Chamber’s priorities', 'Check ward office contacts', 'Upload the new minutes', 'Renew the upload key', 'Update campaign platforms'):
         out.append(dict(t=t, p='About this site', h=f'help.html#{"yearly" if t != "Three key goals" else "goals"}'))
@@ -233,6 +239,7 @@ def shell(title, body, head_extra='', scripts=''):
 {FAVICON}
 <style>{THEME}
 {SITECSS}</style>
+{COUNCIL_JS}
 {head_extra}
 </head>
 <body>
@@ -263,6 +270,9 @@ def dashboard(out, title, page_file, app_file, data, params, kind):
     page = heading_ids(page)
     page = re.sub(r'<meta name="dash-one-writer">\s*', '', page)
     page = re.sub(r'<script src="app\.js"></script>\s*', '', page)
+    # member chips come from members.csv, so a new member gets her own chip
+    chips = ''.join(f'\n      <button class="chip" data-pick="{esc(m)}" aria-pressed="false">{esc(m)}</button>' for m in MB.M)
+    page = re.sub(r'(?:\s*<button class="chip" data-pick="(?!All")[A-Z][^"]*" aria-pressed="false">[^<]*</button>)+', chips, page, count=1)
     app = rd('pages/' + app_file) if app_file else ''
     raw = {k: (v if isinstance(v, str) and '\n' in v else csvtext(v)) for k, v in data.items()}
     head = (f'<script>{js(D3)}</script>\n<script>window.__DASH_DATA__ = {js(json.dumps(raw))}; window.__DASH_PARAMS__ = {json.dumps(params)}; '
@@ -657,6 +667,34 @@ def glossary():
     open(os.path.join(SITE, 'glossary.html'), 'w', encoding='utf-8').write(shell('Glossary', body, css, site_data() + f'\n<script>{js(SITEJS)}</script>'))
 
 
+def council_contacts():
+    """One row per member serving now (members.csv), in ward order, with her office details from ward_contacts.csv."""
+    by = {r['member']: r for r in narr_rows('ward_contacts.csv')}
+    out = []
+    for m in CURRENT:
+        c = dict(by.get(m) or {})
+        c.update(member=m, full_name=MB.FULL[m][0], title=MB.FULL[m][1] if m not in by else (c.get('title') or MB.FULL[m][1]), ward=MB.WARD[m] or c.get('ward', ''))
+        for k in ('legislative_aide', 'room', 'phone', 'email', 'ward_page', 'as_of', 'source'): c.setdefault(k, '')
+        out.append(c)
+    return sorted(out, key=lambda r: int(r['ward']) if str(r['ward']).isdigit() else 99)
+
+
+def contacts_csv():
+    rows = council_contacts()
+    cols = ['member', 'ward', 'full_name', 'title', 'legislative_aide', 'room', 'phone', 'email', 'ward_page', 'as_of', 'source']
+    buf = io.StringIO(); w = csv.DictWriter(buf, fieldnames=cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
+    return buf.getvalue()
+
+
+def office_notes(rows, member, ward):
+    """Interview findings for this member's office: same ward, and not an interview with a previous member's office."""
+    def ok(r):
+        if r.get('ward') != ward: return False
+        who = re.findall(r'Councilmember\s+(?:\w+\s+)?([A-Z][\w’\'-]+)', r.get('office', ''))
+        return not who or member in who
+    return [r for r in rows if ok(r)]
+
+
 MEMBER_COLORS = {'1': '#2f6eb5', '2': '#f15a25', '3': '#1f8a78', '4': '#b5658f', '5': '#e0a030', '6': '#6aaed6', '7': '#8c8577'}
 
 
@@ -678,17 +716,17 @@ def research():
     rows = narr_rows('aide_interviews.csv')
     themes = [r for r in rows if r['kind'] == 'theme']
     found = [r for r in rows if r['kind'] == 'finding']
-    contacts = narr_rows('ward_contacts.csv')
+    contacts = council_contacts()
     said = lambda r: [w for w in re.split(r'[ ,]+', r['ward'].strip()) if w]
     members = []
-    for c in sorted(contacts, key=lambda r: int(r['ward'])):
-        w = c['ward']; fr = [r for r in found if r['ward'] == w]
+    for c in contacts:
+        w = c['ward']; fr = office_notes(found, c['member'], w)
         secs = {}; short = {}
         for r in fr:
             secs.setdefault(r['section'], []).append(r['text'])
             short.setdefault(r['section'], []).append(r.get('short') or r['text'])
         short.pop('Best way to reach', None)
-        members.append(dict(m=c['member'], full=c['full_name'], title=c['title'], ward=w, color=MEMBER_COLORS.get(w, '#8c8577'),
+        members.append(dict(m=c['member'], full=c['full_name'], title=c['title'], ward=w, color=MB.COLOR.get(c['member']) or MEMBER_COLORS.get(w, '#8c8577'),
                             phone=c['phone'], email=c['email'], page=c['ward_page'], aide=c['legislative_aide'], room=c['room'], photo=headshot(c['member']),
                             asof=c.get('as_of', ''), interviewed=fr[0]['interviewed'] if fr else '',
                             best=secs.pop('Best way to reach', []), secs=[[k, v] for k, v in secs.items()], short=[[k, v] for k, v in short.items()],
@@ -797,7 +835,7 @@ def research():
 #print-sheet:empty { display: none; }
 #print-sheet { font-family: var(--font-anthropic-sans); color: #22182c; font-size: 9.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 @media screen { #print-sheet { position: absolute; left: -10000px; top: 0; width: 7.6in; } }
-@media print { @page { size: letter; margin: .45in; } }
+@media print { @page { size: letter; margin: .4in; } }
 #print-sheet .ps-h { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid var(--mc, #2a0157); padding-bottom: 6px; margin-bottom: 10px; }
 #print-sheet .ps-h img { height: 34px; }
 #print-sheet h1 { font-size: 17pt; margin: 0; color: #2a0157; }
@@ -949,15 +987,15 @@ def outreach():
         lead.setdefault(r['member'], {})[r['issue']] = dict(lead=int(r['lead'] or 0), push=int(r['pushback'] or 0))
     found = [r for r in narr_rows('aide_interviews.csv') if r['kind'] == 'finding']
     members = []
-    for c in sorted(narr_rows('ward_contacts.csv'), key=lambda r: int(r['ward'])):
-        w = c['ward']; m = cm.get(c['member'], {})
-        sec = lambda k: [(r.get('short') or r['text']) for r in found if r['ward'] == w and r['section'] == k]
-        members.append(dict(m=c['member'], full=c['full_name'], title=c['title'], ward=w, color=MEMBER_COLORS.get(w, '#8c8577'),
+    for c in council_contacts():
+        w = c['ward']; m = cm.get(c['member'], {}); mine = office_notes(found, c['member'], w)
+        sec = lambda k: [(r.get('short') or r['text']) for r in mine if r['section'] == k]
+        members.append(dict(m=c['member'], full=c['full_name'], title=c['title'], ward=w, color=MB.COLOR.get(c['member']) or MEMBER_COLORS.get(w, '#8c8577'),
                             aide=c['legislative_aide'], phone=c['phone'], email=c['email'],
                             lead_with=clean(m.get('lead_with')), engage_on=clean(m.get('engage_on')), cautions=clean(m.get('cautions')),
                             stance=clean(m.get('stance')), closest=m.get('closest', ''), maj=float(m.get('majority_share') or 0),
-                            best=[r['text'] for r in found if r['ward'] == w and r['section'] == 'Best way to reach'],
-                            prio=sec('Priorities'), biz=sec('Business'), interviewed=any(r['ward'] == w for r in found),
+                            best=[r['text'] for r in mine if r['section'] == 'Best way to reach'],
+                            prio=sec('Priorities'), biz=sec('Business'), interviewed=bool(mine),
                             issues=lead.get(c['member'], {})))
     issues = [dict(n=r['issue'], kw=[k.strip().lower() for k in r['keywords'].split(';') if k.strip()],
                    frame=na(r['value_frame']), pos=na(r['chamber_position'])) for r in rd_out('c_issues')]
@@ -977,6 +1015,7 @@ def help_page():
     g = ''.join(f'<article class="hp-goal"><span class="hp-n">{n}</span><h3>{esc(t)}</h3><p>{esc(d)}</p><a href="{h}">{esc(lk)} →</a></article>' for n, t, d, h, lk in goals)
     steps = [('After every council meeting', 'Upload the new minutes', 'Meeting minutes → Add new minutes. Every page, one-pager and agenda item updates on its own within a few minutes.', None),
              ('Each January', 'Update the Chamber’s priorities', 'Edit <code>chamber_top_priorities.csv</code>: one row per priority, the year, and today’s date in <code>as_of</code>.', 'chamber_top_priorities.csv'),
+             ('When a member joins or leaves the council', 'Update the member list', 'Add a row to <code>members.csv</code> for the new member (last name exactly as the minutes print it, full name, title, ward), and put the departing member’s last day in her <code>term_end</code>. Then update <code>ward_contacts.csv</code>. The Actions tab shows a yellow “New council member?” warning until this is done.', 'members.csv'),
              ('Each January, and after any staff change', 'Check ward office contacts', 'Compare <code>ward_contacts.csv</code> with the city’s council page and update names, phones and the <code>as_of</code> date.', 'ward_contacts.csv'),
              ('After an election, or when a photo changes', 'Add council member photos', 'Upload a headshot named <code>headshot-</code> plus her last name, such as <code>headshot-noecker.jpg</code> (JPG, PNG or WebP, under 300 KB). It appears on the Ward Feedback page; until then her initials show.', 'headshot-noecker.jpg'),
              ('Each January', 'Review each member’s plan', 'Read <code>c_members_text.csv</code> and update the approach, cautions and Chamber relationship for each member.', 'c_members_text.csv'),
@@ -1021,7 +1060,7 @@ def help_page():
 def edit_guide():
     repo = REPO or 'schif198/SPCC-CC'
     gh = f'https://github.com/{repo}'
-    files = [('Ward office phone, email or aide', 'ward_contacts.csv'), ('What ward offices told us', 'aide_interviews.csv'),
+    files = [('Council members: names, titles, wards, terms', 'members.csv'), ('Ward office phone, email or aide', 'ward_contacts.csv'), ('What ward offices told us', 'aide_interviews.csv'),
              ('The Chamber’s top priorities', 'chamber_top_priorities.csv'), ('Each member’s outreach plan', 'c_members_text.csv'),
              ('Campaign platforms', 'platforms.csv'), ('Council member photos', 'headshot-lastname.jpg')]
     ft = ''.join(f'<tr><td>{esc(a)}</td><td><code>{esc(b)}</code></td></tr>' for a, b in files)
@@ -1052,6 +1091,9 @@ def edit_guide():
       <ul class="eg-status"><li><i class="y"></i><span><b>Yellow dot:</b> still building. Wait.</span></li><li><i class="g">✓</i><span><b>Green check:</b> done. Refresh the site.</span></li><li><i class="r">✕</i><span><b>Red X:</b> click it and read the message; it names the file to upload again. The site keeps its last good version meanwhile.</span></li></ul></section>
     <section class="eg-card"><h2><span class="eg-n">5</span>Renew the upload key (yearly)</h2>
       <ol><li>On GitHub, click your photo → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li><li>Under <b>Repository access</b>, pick only <b>{esc(repo.split('/')[-1])}</b>. Under <b>Permissions</b>, set <b>Contents</b> to <b>Read and write</b>.</li><li>Click <b>Generate</b>, copy the key, and keep it somewhere safe.</li></ol></section>
+    <section class="eg-card eg-wide"><h2><span class="eg-n">6</span>When a new council member joins</h2>
+      <p>If the <b>Actions</b> tab shows a yellow <b>“New council member?”</b> warning, the minutes name someone the site doesn’t know yet. Her votes count once she is added:</p>
+      <ol><li>Open <code>members.csv</code>, click ✎, and add a row: her last name exactly as the minutes print it, full name, title and ward. Leave the color blank to get one picked for you.</li><li>For the member who left, type her last day in <code>term_end</code> (for example 2027-01-05). Keep her row so her past votes stay on the site.</li><li>Replace the old office’s row in <code>ward_contacts.csv</code>. Later, add her headshot, platform and outreach plan (table in step 3).</li></ol></section>
   </div>
   <section class="eg-hand"><h2>Before December 16: handing the site over</h2>
     <ul><li>In the <a href="{gh}/settings/access" target="_blank" rel="noopener">folder’s settings ↗</a>, choose <b>Collaborators → Add people</b> and add the new owner (or transfer the folder to them).</li><li>Have them make their own upload key (step 5).</li><li>Print this page for them. For yearly checks, see <a href="help.html#yearly">About this site</a>; for terms, the <a href="glossary.html">Glossary</a>.</li></ul></section>
@@ -1093,12 +1135,12 @@ def edit_guide():
 .eg-hand h2 { color: #b9420c; }
 .eg-foot { margin: 12px 0 0; font-size: .88rem; color: var(--color-fg-muted); }
 /* the printed guide: the same content on one letter page */
-#print-sheet .eg { max-width: none; padding: 0; font-size: 8.4pt; }
+#print-sheet .eg { max-width: none; padding: 0; font-size: 8pt; }
 #print-sheet .eg-print, #print-sheet .sa-crumb { display: none; }
 #print-sheet .eg h1 { font-size: 17pt; }
 #print-sheet .sa-ask { margin: 2px 0 0; font-size: 9pt; }
 #print-sheet .eg-top { margin-bottom: 6px; }
-#print-sheet .eg ol, #print-sheet .eg ul, #print-sheet .eg p, #print-sheet .eg-tb { font-size: 8.4pt; line-height: 1.35; }
+#print-sheet .eg ol, #print-sheet .eg ul, #print-sheet .eg p, #print-sheet .eg-tb { font-size: 8pt; line-height: 1.3; }
 #print-sheet .eg-grid { gap: 6px; } #print-sheet .eg-card, #print-sheet .eg-intro, #print-sheet .eg-hand { padding: 6px 10px; box-shadow: none; margin-bottom: 6px; }
 #print-sheet .eg-grid .eg-card { margin-bottom: 0; }
 #print-sheet .eg h2 { font-size: 10pt; margin-bottom: 3px; } #print-sheet .eg-n { width: 18px; height: 18px; font-size: 7.5pt; }
@@ -1106,7 +1148,7 @@ def edit_guide():
 #print-sheet .eg-tb td, #print-sheet .eg-tb th { padding: 1px 4px; }
 #print-sheet a { color: #2a0157; text-decoration: none; }
 #print-sheet .eg-tip { font-size: 8pt !important; margin-top: 4px !important; }
-@media print { @page { size: letter; margin: .45in; } }
+@media print { @page { size: letter; margin: .4in; } }
 </style>"""
     script = """<script>(function () {
   const sheet = document.getElementById('print-sheet');
@@ -1134,14 +1176,14 @@ def main():
     dashboard('voting-trends.html', 'St. Paul City Council voting trends, 2026', 'voting-trends.html', None,
               {k: k for k in ['totals', 'members', 'monthly', 'member_monthly', 'contested', 'agreement', 'm_splits']} | {'votes': 'votes_2026'}, {}, 'trends')
     dashboard('member-by-member.html', 'St. Paul City Council: member by member, 2026', 'member-by-member.html', 'member-by-member.js',
-              {k: k for k in ['m_action_log', 'm_splits', 'member_monthly', 'p_agree', 'p_council', 'p_focus', 'p_member', 'p_months', 'p_topic']} | {'ward_contacts': narr('ward_contacts.csv') or 'member\n'},
+              {k: k for k in ['m_action_log', 'm_splits', 'member_monthly', 'p_agree', 'p_council', 'p_focus', 'p_member', 'p_months', 'p_topic']} | {'ward_contacts': contacts_csv()},
               {'from': months[0]['month'], 'member': 'All', 'to': months[-1]['month']}, 'members')
     pb = {k: k for k in ['b_kpis', 'b_members', 'b_issue_member', 'b_issues', 'b_splits', 'b_ordinances', 'b_delays', 'b_log', 'b_persia', 'b_persia_member']}
     pb['b_watch'] = playbook_watch()
     pb['b_watch_hist'] = watch_history()
     dashboard('playbook.html', 'Chamber of Commerce playbook: St. Paul City Council, 2026', 'playbook.html', 'playbook.js', pb, {'member': 'All'}, 'playbook')
     dashboard('course-of-action.html', 'St. Paul Chamber course of action: City Council 2026', 'course-of-action.html', 'course-of-action.js',
-              {k: k for k in ['c_members', 'c_priorities', 'c_issues', 'c_items', 'b_kpis', 'b_watch']} | {'ward_contacts': narr('ward_contacts.csv') or 'member\n'}, {'tab': 'plan', 'q': '', 'member': 'All'}, 'coa')
+              {k: k for k in ['c_members', 'c_priorities', 'c_issues', 'c_items', 'b_kpis', 'b_watch']} | {'ward_contacts': contacts_csv()}, {'tab': 'plan', 'q': '', 'member': 'All'}, 'coa')
     dashboard('platforms.html', 'Platforms vs. votes: St. Paul City Council, 2026', 'platforms.html', 'platforms.js',
               {k: k for k in ['pv_platforms', 'pv_cells', 'pv_theme', 'pv_items']}, {'member': 'Noecker', 'theme': 'Housing & renters'}, 'platforms')
     library(meetings)

@@ -398,12 +398,12 @@
         { h: 'File', w: '.7fr', cell: (r) => r.file, cls: 'b' },
         { h: 'Item', w: '2.6fr', cell: (r) => cut(r.item, 72) },
         { h: 'Stage', w: '.9fr', cell: (r) => r.stage },
-        { h: 'Call first', w: '1.6fr', cell: (r) => { const i = iss.get(r.issue); return i ? [...new Set(['Coleman', i.lead_1, i.lead_2].filter((x) => x && x !== NA))].join(', ') : NA; } },
+        { h: 'Call first', w: '1.6fr', cell: (r) => { const i = iss.get(r.issue); return i ? [...new Set([((window.__COUNCIL__ || []).find((x) => x.champion && x.current) || {}).m, i.lead_1, i.lead_2].filter((x) => x && x !== NA))].join(', ') : NA; } },
       ], watch)));
     },
     platforms(S) {
       const c = rows('pv_cells'), t = rows('pv_theme'), p = rows('pv_platforms');
-      const MM = ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman'];
+      const MM = ((window.__COUNCIL__ || []).length ? window.__COUNCIL__.map((x) => x.m) : ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman']);
       const FILL = ['#fbefe8', '#f8c1a4', '#f15a25', '#a33a0a'], TXT = ['#6b6478', '#5a2306', '#22182c', '#fff'], LBL = ['None recorded', 'Some', 'Active', 'Leading'];
       const st = c.filter((r) => r.stated === 'Yes'), act = st.filter((r) => +r.level >= 2);
       const top = t.slice().sort((a, b) => +b.members_stated - +a.members_stated)[0] || {};

@@ -1,5 +1,5 @@
 (() => {
-  const M = ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman'];
+  const M = ((window.__COUNCIL__ || []).length ? window.__COUNCIL__.map((x) => x.m) : ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman']);
   const fInt = d3.format(','), fPct = d3.format('.0%');
   const fmt = { int: (v) => fInt(+v), pct: (v) => fPct(+v) };
   const ok = (id) => { const d = dash.data(id); return d.status === 'ok' ? d.data : null; };

@@ -1,8 +1,7 @@
 import json, csv, glob, collections, re
 exec(open('scripts/actions.py').read().split('rows=[]')[0])
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
-FULL={'Noecker':('Rebecca Noecker','Council President'),'Yang':('Nelsie Yang','Vice President'),'Kim':('HwaJeong Kim','Councilmember'),
-      'Bowie':('Anika Bowie','Councilmember'),'Jost':('Saura Jost','Councilmember'),'Johnson':('Cheniqua Johnson','Councilmember'),'Coleman':('Molly Coleman','Councilmember')}
+from members import M
+from members import FULL
 full={}
 for f in sorted(glob.glob('pdftxt/*.txt')):
     for it in items(f): full[(it['date'],it['file'])]=it['title']
@@ -16,7 +15,7 @@ topics=sorted({v['topic'] for v in V})
 tv=[]
 for m in M:
     for t in topics:
-        rs=[v for v in V if v['topic']==t]
+        rs=[v for v in V if v['topic']==t and v.get(m,'')!='']
         if not rs: continue
         tv.append(dict(member=m,topic=t,yea=sum(v[m]=='Y' for v in rs),nay=sum(v[m]=='N' for v in rs),absent=sum(v[m]=='A' for v in rs),votes=len(rs)))
 w('m_topic_votes.csv',tv)
@@ -53,6 +52,7 @@ for v in V:
     if v['file']=='RES 26-1502': iss='Street co-naming policy: '+('Version 1 (failed)' if v['yeas']==3 else 'Version 2 (adopted)')
     maj='Y' if v['yeas']>v['nays'] else 'N'
     for m in M:
+        if v.get(m,'')=='': continue  # not on the council for this vote
         sp.append(dict(member=m,date=v['date'],file=v['file'],issue=iss,topic=v['topic'],vote={'Y':'Yea','N':'Nay','A':'Absent'}[v[m]],
             tally=f"{v['yeas']}-{v['nays']}",outcome='Passed' if v['passed'] else 'Failed',
             with_majority='—' if v[m]=='A' else ('Yes' if v[m]==maj else 'No')))
@@ -65,11 +65,11 @@ for m in M:
     acts=collections.Counter(a['action'] for a in A if a['member']==m)
     f=[x for x in fo if x['member']==m and x['lead_actions']>=3 and x['topic']!='Other']
     top=max(f,key=lambda x:x['focus_index']) if f else None
-    pr=[r for r in ag if r['a']==m and r['b']!=m]
-    cl=max(pr,key=lambda r:float(r['share'])); fa=min(pr,key=lambda r:float(r['share']))
+    pr=[r for r in ag if r['a']==m and r['b']!=m and r['share']!='']  # colleagues she voted alongside
+    cl=max(pr,key=lambda r:float(r['share'])) if pr else dict(b='—',share=''); fa=min(pr,key=lambda r:float(r['share'])) if pr else dict(b='—',share='')
     d=mem[m]; cast=int(d['yea'])+int(d['nay'])
-    prof.append(dict(member=m,full_name=FULL[m][0],role=FULL[m][1],votes=sum(1 for _ in V),yea=d['yea'],nay=d['nay'],absent=d['absent'],
-        participation=d['participation'],nay_rate=round(int(d['nay'])/cast,4),split_votes_cast=d['split_votes_cast'],with_majority=d['with_majority'],
+    prof.append(dict(member=m,full_name=FULL[m][0],role=FULL[m][1],votes=int(d['yea'])+int(d['nay'])+int(d['absent']),yea=d['yea'],nay=d['nay'],absent=d['absent'],
+        participation=d['participation'],nay_rate=round(int(d['nay'])/cast,4) if cast else 0,split_votes_cast=d['split_votes_cast'],with_majority=d['with_majority'],
         majority_share=d['majority_share'],dissents=d['dissents'],
         motions=acts['motion to approve']+acts['amendment / version']+acts['motion to deny'],delay_motions=acts['motion to delay'],
         spoke_favor=acts['spoke in favor'],spoke_against=acts['spoke against'],raised_concerns=acts['raised concerns'],

@@ -2,7 +2,7 @@
 Writes out/pv_platforms.csv, out/pv_cells.csv, out/pv_theme.csv and out/pv_items.csv."""
 import csv, collections, json, re, glob
 exec(open('scripts/actions.py').read().split('rows=[]')[0])
-M = ["Noecker", "Yang", "Kim", "Bowie", "Jost", "Johnson", "Coleman"]
+from members import M
 THEMES = [
     ('Housing & renters', r'\bhousing\b|\btenants?\b|\brent(al|ers?)?\b|rent stabilization|\bevict|homeless|encampment|\bshelter\b|affordab|homeowner|HOME-ARP|\bHRA\b|landlord'),
     ('Public safety', r'\bpolice|public safety|violence|\bcrime|\bfire\b|firefight|emergency|traffic safety|surveillance|\bsafety\b'),
@@ -36,7 +36,7 @@ for m in M:
     ml = [a for a in lead if a['member'] == m]
     m_lead = collections.Counter(t for a in ml for t in a['th']); m_tot = sum(m_lead.values()) or 1
     for t in TN:
-        vs = [v for v in V if t in v['th']]
+        vs = [v for v in V if t in v['th'] and v.get(m, '') != '']
         ms, cs = m_lead[t] / m_tot, c_lead[t] / c_tot
         fi = round(ms / cs, 2) if cs else 0
         n = m_lead[t]

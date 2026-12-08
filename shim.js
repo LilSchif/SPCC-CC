@@ -2,7 +2,7 @@ window.dash = (() => {
   const RAW = window.__DASH_DATA__, DATA = {};
   for (const k in RAW) DATA[k] = d3.csvParse(RAW[k]);
   const params = Object.assign({}, window.__DASH_PARAMS__);
-  const MEMBERS = ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman'];
+  const MEMBERS = ((window.__COUNCIL__ || []).length ? window.__COUNCIL__.map((x) => x.m) : ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman']);
   let fromHash = false;
   try { const h = new URLSearchParams(location.hash.slice(1)); h.forEach((v, k) => { if (k in params) { params[k] = v; if (k === 'member') fromHash = true; } }); } catch (e) {}
   // the member picked on any page stays picked on the others (this browser only)

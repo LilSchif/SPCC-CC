@@ -1,8 +1,8 @@
 import json, csv, collections, statistics, re
 exec(open('scripts/biz.py').read().split('# pending items')[0])
 T=json.load(open('out/biz_tmp.json'))
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
-FULL={'Noecker':('Rebecca Noecker','Council President'),'Yang':('Nelsie Yang','Vice President'),'Kim':('HwaJeong Kim','Councilmember'),'Bowie':('Anika Bowie','Councilmember'),'Jost':('Saura Jost','Councilmember'),'Johnson':('Cheniqua Johnson','Councilmember'),'Coleman':('Molly Coleman','Councilmember')}
+from members import M
+from members import FULL
 ISS=[n for n,_ in BIZ]
 LEAD={'motion to approve','amendment / version','motion to deny','spoke in favor','spoke against','raised concerns'}
 PUSH={'spoke against','raised concerns','motion to delay','motion to deny'}
@@ -33,7 +33,7 @@ bm=[]
 for m in M:
     x=[a for a in ba if a['member']==m]
     rows=[r for r in im if r['member']==m]; top=sorted(rows,key=lambda r:-r['lead'])
-    cast=[v for v in splits_biz if v[m]!='A']; maj=lambda v:'Y' if v['yeas']>v['nays'] else 'N'
+    cast=[v for v in splits_biz if v[m] not in ('A','')]; maj=lambda v:'Y' if v['yeas']>v['nays'] else 'N'
     p=prof[m]; ms=float(p['majority_share'])
     bm.append(dict(member=m,full_name=FULL[m][0],role=FULL[m][1],participation=p['participation'],majority_share=p['majority_share'],
         coalition=('Usually in the majority' if ms>=0.8 else 'Often in the minority'),

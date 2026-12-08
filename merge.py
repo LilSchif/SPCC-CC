@@ -1,5 +1,5 @@
 import json, re, csv
-M=["Noecker","Yang","Kim","Bowie","Jost","Johnson","Coleman"]
+from members import M, current
 import os
 P=json.load(open('out/pdf_votes.json')); W=json.load(open('out/votes_web.json')) if os.path.exists('out/votes_web.json') else []
 pdf_dates=set(); rows=[]
@@ -20,9 +20,9 @@ for f,d in P.items():
         action=v['action'][:90]
         rows.append(dict(date=d['date'],meeting=meeting,file=file,title=title,action=action,items=items,consent_block=v['block'],
             procedural=bool(re.search(r'close|continue|laid over|refer',action,re.I)),yeas=len(yea),nays=len(nay),nay_names=', '.join(nay),
-            absent_names=', '.join(m for m in M if m not in yea and m not in nay),unanimous=not nay,
+            absent_names=', '.join(m for m in current(d['date'] or '') if m not in yea and m not in nay),unanimous=not nay,
             passed=not re.search(r'fail|denied',action,re.I),source='Minutes PDF (uploaded)',
-            **{m:('Y' if m in yea else 'N' if m in nay else 'A') for m in M}))
+            **{m:('Y' if m in yea else 'N' if m in nay else 'A' if m in current(d['date'] or '') else '') for m in M}))
 for r in W:
     if r['date'] not in pdf_dates: r['source']='Legistar minutes (web)'; rows.append(r)
 rows.sort(key=lambda r:(r['date'],r['meeting']))

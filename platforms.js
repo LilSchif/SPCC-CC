@@ -1,5 +1,5 @@
 (() => {
-  const M = ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman'];
+  const M = ((window.__COUNCIL__ || []).length ? window.__COUNCIL__.map((x) => x.m) : ['Noecker', 'Yang', 'Kim', 'Bowie', 'Jost', 'Johnson', 'Coleman']);
   const FILL = ['#fbefe8', '#f8c1a4', '#f15a25', '#a33a0a'];
   const TEXT = ['#6b6478', '#5a2306', '#22182c', '#ffffff'];
   const RING = '#2a0157';
@@ -9,7 +9,7 @@
   const pct = (v) => Math.round(+v * 100) + '%';
   const dfmt = (s) => d3.utcFormat('%b %-d')(new Date(s + 'T00:00:00Z'));
   const P = () => dash.params();
-  const cur = () => (M.includes(P().member) ? P().member : 'Noecker');
+  const cur = () => (M.includes(P().member) ? P().member : M[0]);
   const themes = () => { const t = ok('pv_theme'); return t ? t.map((r) => r.theme) : []; };
   const curTheme = () => { const t = themes(); return t.includes(P().theme) ? P().theme : (t[0] || ''); };
   const tipIn = (box) => { const t = el('div', 'tip'); t.hidden = true; box.appendChild(t); return t; };

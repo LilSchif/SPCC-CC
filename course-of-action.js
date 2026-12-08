@@ -9,7 +9,10 @@
   // ---------- at-a-glance emphasis for member cards ----------
   // first: bold the lead sentence; heads: bold each topic before its examples; quotes: bold the Chamber values.
   // Everywhere: bold council members, counts ("15 of the 16") and file numbers ("Ord 26-56"); NOT AVAILABLE stays flagged.
-  const KEY = /(\b(?:Coleman|Jost|Noecker|Johnson|Yang|Kim|Bowie)\b|\b\d+ of (?:the )?\d+\b|\bOrd \d{2}-\d+\b|\bNOT AVAILABLE\b|\bfourth vote\b|\breach four\b|\bbefore first reading\b)/g;
+  const NAMES = ((window.__COUNCIL__ || []).length ? window.__COUNCIL__.map((x) => x.m) : ['Coleman', 'Jost', 'Noecker', 'Johnson', 'Yang', 'Kim', 'Bowie']).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // the Chamber's endorsed partner on the council (members.csv: chamber_champion = yes), if one is serving
+  const CH = ((window.__COUNCIL__ || []).find((x) => x.champion && x.current) || { m: (window.__COUNCIL__ || []).length ? '' : 'Coleman' }).m;
+  const KEY = new RegExp('(\\b(?:' + NAMES.join('|') + ')\\b|\\b\\d+ of (?:the )?\\d+\\b|\\bOrd \\d{2}-\\d+\\b|\\bNOT AVAILABLE\\b|\\bfourth vote\\b|\\breach four\\b|\\bbefore first reading\\b)', 'g');
   const addKeys = (parent, text, strong) => {
     let last = 0;
     for (const m of text.matchAll(KEY)) {
@@ -210,7 +213,7 @@
       tr.appendChild(el('td', '', r.file)); tr.appendChild(el('td', '', r.item));
       tr.appendChild(el('td', '', r.issue)); tr.appendChild(el('td', '', `${r.stage} · ${date(r.next_meeting)}`));
       const lv = el('td'); lv.appendChild(naSpan(r.last_tally)); tr.appendChild(lv);
-      const cf = el('td'); cf.appendChild(naSpan(i ? `${i.lead_1}, ${i.lead_2} (most active on ${r.issue.toLowerCase()}); Coleman as Chamber champion` : NA)); tr.appendChild(cf);
+      const cf = el('td'); cf.appendChild(naSpan(i ? `${i.lead_1}, ${i.lead_2} (most active on ${r.issue.toLowerCase()})${CH ? `; ${CH} as Chamber champion` : ''}` : NA)); tr.appendChild(cf);
       body.appendChild(tr);
     }
     tb.appendChild(body); wrap.appendChild(tb); box.appendChild(wrap);
@@ -267,7 +270,7 @@
       const p = el('p'); p.appendChild(el('span', 'na', NA)); p.append(': no matching issue area or item in the 2026 council minutes, and the Chamber documents supplied do not state a position on it.'); card.appendChild(p);
       const ol = el('ol');
       ['Set the Chamber position first through the Public Affairs committee; the 2025–26 Policy Platform was not supplied (NOT AVAILABLE here).',
-        'Brief Coleman (Chamber champion) and ask her to identify a sponsor and the committee path.',
+        CH ? `Brief ${CH} (Chamber champion) and ask her to identify a sponsor and the committee path.` : 'Brief the members most active on related issues and ask one to identify a sponsor and the committee path.',
         'Frame the ask with “A strong business climate equals a strong community,” backed by member-business data on jobs and the tax base.',
         'Line up four votes before any hearing; St. Paul ordinances took a median of ' + (k ? k.ord_median_days : NA) + ' days from first reading to adoption in 2026, so engage before first reading.',
         'Submit written comments by noon the day before the hearing and coordinate testimony from affected member businesses.'].forEach((s) => ol.appendChild(el('li', '', s)));
@@ -289,7 +292,7 @@
     const pushback = new Map();
     for (const i of r.issues) if (!isNA(i.pushback) && i.pushback !== 'None recorded') for (const mm of m) if (i.pushback.includes(mm.member)) bump(pushback, mm.member);
     const leads = [...leadSet.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
-    const first = ['Coleman', ...leads.filter((n) => n !== 'Coleman')].slice(0, 3);
+    const first = [...(CH ? [CH] : []), ...leads.filter((n) => n !== CH)].slice(0, 3);
     const rest = m.filter((x) => !first.includes(x.member)).sort((a, b) => +b.majority_share - +a.majority_share);
     const toFour = rest.slice(0, Math.max(0, (k ? +k.min_winning_yeas : 4) - first.length + 1));
     const watch = m.filter((x) => nays.has(x.member) || pushback.has(x.member)).map((x) => x.member);
@@ -298,7 +301,7 @@
     const steps = [
       ['Chamber position', main ? `${isNA(main.chamber_priority) ? 'Chamber priority: NOT AVAILABLE' : 'Ties to: ' + main.chamber_priority}. Position: ` : 'Position: ', pos],
       ['Frame the ask', 'Lead with ', main ? main.value_frame : NA],
-      ['First calls', `${first.join(', ')}. ` + (leads.length ? `${leads.slice(0, 3).join(', ')} moved or spoke most on these items; Coleman is the Chamber's PAC-endorsed partner.` : 'No recorded movers on matching items (NOT AVAILABLE); Coleman is the Chamber\'s PAC-endorsed partner.'), null],
+      ['First calls', `${first.join(', ')}. ` + (leads.length ? `${leads.slice(0, 3).join(', ')} moved or spoke most on these items.` : 'No recorded movers on matching items (NOT AVAILABLE).') + (CH ? ` ${CH} is the Chamber's PAC-endorsed partner.` : ''), null],
       ['Build to four votes', `Then ${toFour.map((x) => `${x.member} (with majority ${fPct(+x.majority_share)} on splits)`).join(', ')}. ${main ? (main.splits === '0' ? `All ${main.votes} recorded votes on ${main.issue.toLowerCase()} were unanimous, so aim for consensus language early.` : `${main.splits} of ${main.votes} votes on ${main.issue.toLowerCase()} split; count votes before the hearing.`) : ''}`, null],
       ['Expect pushback', watch.length ? `${watch.join(', ')} voted no or raised concerns on related items. Meet her on her terms (see her cards) and bring data on equity and neighborhood impact.` : 'None recorded on related items. ', watch.length ? null : (main ? main.dissenters : NA)],
       ['Timing', k ? `Engage before first reading: ordinances took a median of ${k.ord_median_days} days to adoption and ${fPct(+k.ord_amended_share)} were amended along the way. ${fPct(+k.delays_adopted_share)} of delayed items were later adopted, so a layover is a window to shape amendments, not a defeat.` : NA, null],
