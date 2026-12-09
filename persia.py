@@ -1,15 +1,21 @@
 import json, re, csv, collections
 exec(open('scripts/biz.py').read().split('# pending items')[0])
 L=[('Political', r'appoint|electing|officers|council committee|appendix a-2|legislative agenda|special counsel|ballot|urging|calling (on|upon)|denounc|defending|immigra|\bICE\b|federal (immigration|agents|operations|government|administration)|administrative ordinance|department of safety|disposition of city property|scrivener|animal control|planning commission|law enforcement|surveillance|\bflock\b|rule of law|constitution|charter|city clerk|city council staff|mayor.s |governor|state of minnesota|divest|data practices|audit committee|rules'),
- ('Economic', r'budget|grant|bonds?\b|levy|assessment|tax increment|\bTIF\b|\bSTAR\b|DEED|redevelop|economic|license|liquor|tobacco|adverse action|penalty|franchise|fees?\b|rates?\b|wage|labor|business|contract|lease|financ|fund|donation|port authority|opportunity zone|commercial|valet|purchase|rezon|zoning|plat\b|development|paving|overlay|sewer|transit|\bline\b|vacate|easement|right-of-way|special service district|operating plan|golf|salt storage|developers?|utility|energy|opt-in|drive-through|ford.s area|appendix c-2|minnesota department of'),
+ ('Economic', r'garbage|trash|solid waste|sewer|water (charges|fees|rates|services)|utilit|charges\b|budget|grant|bonds?\b|levy|assessment|tax increment|\bTIF\b|\bSTAR\b|DEED|redevelop|economic|license|liquor|tobacco|adverse action|penalty|franchise|fees?\b|rates?\b|wage|labor|business|contract|lease|financ|fund|donation|port authority|opportunity zone|commercial|valet|purchase|rezon|zoning|plat\b|development|paving|overlay|sewer|transit|\bline\b|vacate|easement|right-of-way|special service district|operating plan|golf|salt storage|developers?|utility|energy|opt-in|drive-through|ford.s area|appendix c-2|minnesota department of'),
  ('Religious', r'church|faith|\bEid\b|ramadan|religio|dalai lama|tibetan|congregation|temple|mosque|synagogue|nativity|parish|diocese|catholic|lutheran|christian|islamic|jewish|buddhist|interfaith|ministry|ministries'),
  ('Social', r'^RLH|housing|tenant|\brent(al|ers?)?\b|evict|homeless|encampment|shelter|public safety|police|fire\b|violence|crime|health|youth|senior|heritage|juneteenth|pride|lgbt|gender|immigrant|refugee|community|recover|sober|disab|equity|families|neighborhood|domestic|day of|month\b|celebrat|honor|recogniz|commemorat|peace|traffic safety|accessib|food|child|\bday\b|climate|resilien|parks?\b|abatement|nuisance|razing|tree preservation'),
  ('Intellectual', r'librar|study|report|research|universit|college|school|academy|education|training|data practices|audit committee|wilder|bookstore|history|professor|scholar|learning|science|census'),
  ('Artistic', r'\barts?\b|artist|music|jazz|blues|festival|concert|cultural|culture|statue|mural|theat|ordway|sound level|sound variance|dance|drill team|film|museum|heritage|celebration|fest\b|fair\b|light the night|tree of lights'),
 ]
+UTIL=r'garbage|trash|solid waste|sewer|water (charges|fees|rates|services)|utilit|franchise|\bfees?\b|\brates\b|Xcel|Northern States Power|District Energy|geothermal'
+EVENT=r'special event|festival|concert|celebration|parade|sound level|sound variance|music|\brace\b|\brun\b|5K|marathon'
 def lenses(file,title):
     s=file+' '+title
     out=[n for n,rx in L if re.search(rx,s,re.I)]
+    # utilities, franchises, fees and garbage are Economic, never Artistic, unless the item is a special event
+    if re.search(UTIL,s,re.I) and not re.search(EVENT,s,re.I):
+        out=[n for n in out if n!='Artistic']
+        if 'Economic' not in out: out.insert(0,'Economic')
     return out
 LEAD={'motion to approve','amendment / version','motion to deny','spoke in favor','spoke against','raised concerns'}
 PUSH={'spoke against','raised concerns','motion to delay','motion to deny'}

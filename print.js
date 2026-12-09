@@ -342,13 +342,14 @@
         ], rel) : note(`${NA}: no matching items in the minutes.`)));
         return;
       }
-      const cm = rows('c_members').slice().sort((a, b) => +a.rank - +b.rank), pri = rows('c_priorities'), watch = rows('b_watch');
+      const tq = (window.__COA__ && window.__COA__.topic()) || null; // a searched topic re-orders the one-pager too
+      const cm = (tq && window.__COA__.members()) || rows('c_members').slice().sort((a, b) => +a.rank - +b.rank), pri = rows('c_priorities'), watch = rows('b_watch');
       const iss = new Map(rows('c_issues').map((r) => [r.issue, r]));
       const who = P().member && P().member !== 'All' ? cm.find((r) => r.member === P().member) : null;
       if (who) {
         const need = +k.min_winning_yeas || 4, isNA = (v) => !v || /^NOT AVAILABLE/i.test(String(v).trim());
         S.title = `Course of action: ${who.full_name}`;
-        S.sub = `#${who.rank} of ${cm.length} in outreach order · ${who.role} · council minutes ${span} and Chamber documents`;
+        S.sub = `#${who.rank} of ${cm.length} in outreach order${tq ? ` for “${tq.q}”` : ''} · ${who.role} · council minutes ${span} and Chamber documents`;
         S.add(glance([
           `${who.stance}. ${first(who.approach)}`,
           +who.rank <= need ? `Call #${who.rank}: part of the first ${need} calls that build a winning vote.` : `Call #${who.rank}: beyond the ${need} votes needed, so persuade or keep informed.`,
@@ -378,6 +379,7 @@
       }
       S.sub = `Recommended engagement plan · council minutes ${span} and Chamber documents`;
       S.add(glance([
+        tq && `Topic: “${tq.q}”. The Chamber favors limiting barriers to entry for businesses; this order is for this topic.`,
         cm[0] && `Start with ${cm[0].full_name} (${cm[0].stance.toLowerCase()}), then build to ${k.min_winning_yeas || 4} of ${k.seats || 7} votes in the order below.`,
         watch.length ? `Next meeting ${dlong(watch[0].next_meeting)}: ${watch.map((w) => w.file).join(', ')}. Written comments are due by noon the day before.` : 'No business items are scheduled to return in the latest minutes.',
         `Frame every ask in the Chamber's own values: a strong business climate is a strong community; equity is the lens.`,

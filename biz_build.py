@@ -60,13 +60,23 @@ w('b_watch.csv',wl,['file','item','issue','next_meeting','stage','last_action_da
 w('b_ordinances.csv',T['ordc'])
 # delays
 w('b_delays.csv',[{k:d[k] for k in ['date','member','file','title','biz','outcome','final_date']} for d in T['dd']])
+# next meeting: the earliest date an item was laid over to; if the latest minutes set none,
+# the council's regular weekly Wednesday meeting after the latest minutes (or after today, if later)
+import datetime as _dt
+_last=list(csv.DictReader(open('out/totals.csv')))[0]['last_meeting']
+# any item laid over to a later date counts, business-related or not
+_after=[p[2] for p in T['pend'] if p[2] and p[2]>_last]
+if _after: NEXT_MEETING,NEXT_BASIS=min(_after),'items'
+else:
+    _b=max(_dt.date.fromisoformat(_last),_dt.date.today())
+    NEXT_MEETING=(_b+_dt.timedelta(days=(2-_b.weekday())%7 or 7)).isoformat(); NEXT_BASIS='weekly'
 # kpis
 oc=T['ordc']; dd=T['dd']; back=[d for d in dd if d['outcome'] in ('Adopted','Failed or denied')]
 win=[v['yeas'] for v in V if v['yeas'] and v['nays'] and v['passed']]
 w('b_kpis.csv',[dict(biz_votes=len(bv),biz_unanimous_share=round(sum(not v['nays'] for v in bv)/len(bv),4),biz_splits=len(splits_biz),
     ord_count=len(oc),ord_median_days=statistics.median([o['days'] for o in oc]),ord_amended_share=round(sum(o['changed']=='Yes' for o in oc)/len(oc),4),
     delays=len(dd),delays_returned=len(back),delays_adopted=sum(d['outcome']=='Adopted' for d in back),delays_adopted_share=round(sum(d['outcome']=='Adopted' for d in back)/len(back),4) if back else '',
-    min_winning_yeas=min(win),seats=7,next_meeting=min((r['next_meeting'] for r in wl),default=''),watch_items=len(wl))])
+    min_winning_yeas=min(win),seats=7,next_meeting=NEXT_MEETING,next_meeting_basis=NEXT_BASIS,items_laid_over=sum(1 for p in T['pend'] if p[2]==NEXT_MEETING),watch_items=len(wl))])
 # business action log
 w('b_log.csv',[dict(id=i+1,date=a['date'],member=a['member'],issue=a['biz'],action=a['action'],file=a['file'],item=a['title'][:110],minutes_text=a['text']) for i,a in enumerate(sorted(ba,key=lambda a:a['date'])) if a['action']!='procedural motion'])
 for n in ['b_members','b_issues','b_watch','b_kpis']:

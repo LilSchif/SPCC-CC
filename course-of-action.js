@@ -61,7 +61,14 @@
   };
 
   const pickM = (m) => dash.setParams({ member: sel() === m ? 'All' : m });
-  const members = () => { const m = ok('c_members'); return m ? m.slice().sort((a, b) => +a.rank - +b.rank) : null; };
+  const baseMembers = () => { const m = ok('c_members'); return m ? m.slice().sort((a, b) => +a.rank - +b.rank) : null; };
+  // With a topic searched, the whole page re-orders to that topic's outreach order (who to call first on THIS topic).
+  const members = () => {
+    const b = baseMembers(); if (!b) return null;
+    let tp = null; try { tp = topic(); } catch (e) { tp = null; }
+    if (!tp) return b;
+    return b.map((d) => ({ ...d, rank: String(tp.tRank(d.member)), role: tp.role(d.member) })).sort((x, y) => +x.rank - +y.rank);
+  };
 
   // ---------- tabs ----------
   const TABS = ['plan', 'search', 'priorities'];
@@ -175,8 +182,9 @@
     for (const d of m) {
       const c = el('article', 'plan'); c.dataset.row = d.member; c.style.borderTopColor = rankColor(d.rank);
       const top = el('div', 'top'); const t = el('div');
-      t.appendChild(el('div', 'rl', `#${d.rank} in outreach order · ${d.role}`));
+      t.appendChild(el('div', 'rl', `#${d.rank} in outreach order${topic() ? ' for this topic' : ''} · ${d.role}`));
       t.appendChild(el('div', 'nm', d.full_name));
+      const term = ((window.__COUNCIL__ || []).find((x) => x.m === d.member) || {}).term; if (term) t.appendChild(el('div', 'rl', term));
       const tag = el('span', 'tag', d.stance); tag.style.borderColor = rankColor(d.rank); t.appendChild(tag);
       top.appendChild(t); const gb = el('div', 'gauge'); top.appendChild(gb); c.appendChild(top);
       requestAnimationFrame(() => gauge(gb, +d.majority_share, fPct(+d.majority_share), 'with majority on splits'));
@@ -253,6 +261,76 @@
     return { ws, issues: ranked.slice(0, 3), items: top };
   };
 
+  // ---------- one topic → who to call, in what order ----------
+  let tpCache = { key: null, val: null };
+  const topic = () => {
+    const q = (dash.params().q || '').trim(); const m = baseMembers(); const k = (ok('b_kpis') || [])[0];
+    if (!q || !m || !ok('c_issues') || !ok('c_items')) return null;
+    if (tpCache.key === q) return tpCache.val;
+    const r = match(q); let val = null;
+    if (r && (r.issues.length || r.items.length)) {
+      const leadSet = new Map(); const nays = new Map();
+      const bump = (mp, n, v = 1) => mp.set(n, (mp.get(n) || 0) + v);
+      for (const i of r.issues) { [i.lead_1, i.lead_2, i.lead_3].forEach((n, j) => n && !isNA(n) && bump(leadSet, n, 3 - j)); }
+      for (const it of r.items) {
+        if (!isNA(it.movers)) for (const mm of m) if (it.movers.includes(mm.member)) bump(leadSet, mm.member, 1);
+        if (it.nays) for (const mm of m) if (it.nays.includes(mm.member)) bump(nays, mm.member);
+      }
+      const pushback = new Map();
+      for (const i of r.issues) if (!isNA(i.pushback) && i.pushback !== 'None recorded') for (const mm of m) if (i.pushback.includes(mm.member)) bump(pushback, mm.member);
+      const leads = [...leadSet.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n).filter((n) => m.some((x) => x.member === n));
+      const first = [...(CH ? [CH] : []), ...leads.filter((n) => n !== CH)].slice(0, 3);
+      const rest = m.filter((x) => !first.includes(x.member)).sort((a, b) => +b.majority_share - +a.majority_share);
+      const toFour = rest.slice(0, Math.max(0, (k ? +k.min_winning_yeas : 4) - first.length + 1));
+      const watch = m.filter((x) => nays.has(x.member) || pushback.has(x.member)).map((x) => x.member);
+      const plan = [...first, ...toFour.map((x) => x.member)];
+      const order = [...plan, ...m.filter((x) => !plan.includes(x.member)).sort((a, b) => (watch.includes(a.member) - watch.includes(b.member)) || (+b.majority_share - +a.majority_share)).map((x) => x.member)];
+      const tRank = (n) => order.indexOf(n) + 1;
+      const role = (n) => first.includes(n) ? 'Lead / first call' : toFour.some((y) => y.member === n) ? 'Fourth-vote target' : watch.includes(n) ? 'Persuade: has pushed back' : 'Keep informed';
+      val = { q, r, main: r.issues[0], leads, nays, first, toFour, watch, plan, order, tRank, role,
+        watchOut: watch.filter((n) => !plan.includes(n)), watchIn: watch.filter((n) => plan.includes(n)) };
+    }
+    tpCache = { key: q, val }; return val;
+  };
+  window.__COA__ = { topic: () => { try { return topic(); } catch (e) { return null; } }, members: () => members() };
+  const listOf = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+  // ---------- topic bar on the Course of action tab ----------
+  dash.draw('topicbar', (box) => {
+    box.replaceChildren(); if (!baseMembers()) return;
+    const q = (dash.params().q || '').trim(); const tp = topic();
+    const h3 = document.querySelector('#ladder h3');
+    if (h3) h3.textContent = tp ? `Order of engagement for “${q}”: building to a winning vote` : 'Order of engagement: building to a winning vote';
+    const c = el('div', 'card topicbar' + (tp ? ' on' : ''));
+    if (tp) {
+      c.appendChild(el('div', 'eyebrow', 'Suggested course of action for your topic'));
+      c.appendChild(el('h3', '', `“${q}”`));
+      const ol = el('ol', 'tb-steps');
+      const li = (b, t) => { const x = el('li'); x.appendChild(el('b', '', b + ' ')); x.append(t); ol.appendChild(x); };
+      li('Position:', `The Chamber favors limiting barriers to entry for businesses. ${tp.main && !isNA(tp.main.chamber_position) ? tp.main.chamber_position.replace(/^Limit barriers to entry: /, '').replace(/^./, (c) => c.toUpperCase()) : ''}`.trim());
+      li('Call first:', `${listOf(tp.first)}.`);
+      if (tp.toFour.length) li('Then, for a winning vote:', `${listOf(tp.toFour.map((x) => x.member))}.`);
+      if (tp.watchOut.length) li('Prepare for pushback from:', `${listOf(tp.watchOut)}.`);
+      if (tp.watchIn.length) li('Raise their concerns early:', `${listOf(tp.watchIn)} ${tp.watchIn.length === 1 ? 'is on your call list but has' : 'are on your call list but have'} voted no or raised concerns on related items.`);
+      c.appendChild(ol);
+      c.appendChild(el('p', 'note', 'The order, member plans and one-pager below now follow this topic.'));
+      const row = el('div', 'tb-btns');
+      const full = el('button', 'btn primary', 'Full topic plan →'); full.type = 'button'; full.addEventListener('click', () => { dash.setParams({ tab: 'search' }); window.scrollTo({ top: 0 }); });
+      const clr = el('button', 'btn', 'Show the general order'); clr.type = 'button'; clr.addEventListener('click', () => { if (qIn) qIn.value = ''; dash.setParams({ q: '' }); });
+      row.append(full, clr); c.appendChild(row);
+    } else {
+      c.appendChild(el('h3', '', 'Working on a specific topic?'));
+      c.appendChild(el('p', 'note', q ? `No match for “${q}” in the 2026 record, so the general order is shown.` : 'Type a topic to re-order this page around who to call first on it.'));
+      const f = el('div', 'search');
+      const inp = el('input'); inp.type = 'search'; inp.className = 'q2'; inp.placeholder = 'e.g. startup permits, drive-thru, garbage fees'; inp.setAttribute('aria-label', 'Topic'); inp.value = q;
+      const b = el('button', 'btn primary', 'Tailor the order'); b.type = 'button';
+      const run = () => { const v = inp.value.trim(); if (qIn) qIn.value = v; dash.setParams({ q: v }); };
+      b.addEventListener('click', run); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+      f.append(inp, b); c.appendChild(f);
+    }
+    box.appendChild(c);
+  });
+
   dash.draw('coa', (box) => {
     box.replaceChildren();
     const q = dash.params().q || ''; const m = members(); const k = (ok('b_kpis') || [])[0];
@@ -262,7 +340,7 @@
       box.appendChild(c); return;
     }
     if (!m || !ok('c_issues') || !ok('c_items')) return;
-    const r = match(q);
+    const r = match(q.trim());
     const main = r && r.issues[0];
     const card = el('div', 'card'); box.appendChild(card);
     card.appendChild(el('h2', '', `Course of action: “${q}”`));
@@ -281,29 +359,20 @@
     tags.appendChild(el('span', 'note', ` · ${r.items.length} related 2026 items · ${r.items.filter((x) => x.split === 'Yes').length} split votes`));
     card.appendChild(tags);
 
-    // who
-    const leadSet = new Map(); const nays = new Map();
-    const bump = (mp, n, v = 1) => mp.set(n, (mp.get(n) || 0) + v);
-    for (const i of r.issues) { [i.lead_1, i.lead_2, i.lead_3].forEach((n, j) => n && !isNA(n) && bump(leadSet, n, 3 - j)); }
-    for (const it of r.items) {
-      if (!isNA(it.movers)) for (const mm of m) if (it.movers.includes(mm.member)) bump(leadSet, mm.member, 1);
-      if (it.nays) for (const mm of m) if (it.nays.includes(mm.member)) bump(nays, mm.member);
-    }
-    const pushback = new Map();
-    for (const i of r.issues) if (!isNA(i.pushback) && i.pushback !== 'None recorded') for (const mm of m) if (i.pushback.includes(mm.member)) bump(pushback, mm.member);
-    const leads = [...leadSet.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
-    const first = [...(CH ? [CH] : []), ...leads.filter((n) => n !== CH)].slice(0, 3);
-    const rest = m.filter((x) => !first.includes(x.member)).sort((a, b) => +b.majority_share - +a.majority_share);
-    const toFour = rest.slice(0, Math.max(0, (k ? +k.min_winning_yeas : 4) - first.length + 1));
-    const watch = m.filter((x) => nays.has(x.member) || pushback.has(x.member)).map((x) => x.member);
+    // who (shared with the Course of action tab through topic())
+    const { leads, nays, first, toFour, watch, order, tRank, watchOut, watchIn } = topic();
+    const list = listOf;
+    const one = (a) => a.length === 1;
 
     const pos = main ? main.chamber_position : NA;
     const steps = [
-      ['Chamber position', main ? `${isNA(main.chamber_priority) ? 'Chamber priority: NOT AVAILABLE' : 'Ties to: ' + main.chamber_priority}. Position: ` : 'Position: ', pos],
+      ['Chamber position', 'The Chamber favors limiting barriers to entry for businesses (simpler, faster, lower-cost permits, licenses and fees). ' + (main ? `${isNA(main.chamber_priority) ? '' : 'Ties to: ' + main.chamber_priority + '. '}On this topic: ` : 'On this topic: '), pos],
       ['Frame the ask', 'Lead with ', main ? main.value_frame : NA],
       ['First calls', `${first.join(', ')}. ` + (leads.length ? `${leads.slice(0, 3).join(', ')} moved or spoke most on these items.` : 'No recorded movers on matching items (NOT AVAILABLE).') + (CH ? ` ${CH} is the Chamber's PAC-endorsed partner.` : ''), null],
       ['Build to four votes', `Then ${toFour.map((x) => `${x.member} (with majority ${fPct(+x.majority_share)} on splits)`).join(', ')}. ${main ? (main.splits === '0' ? `All ${main.votes} recorded votes on ${main.issue.toLowerCase()} were unanimous, so aim for consensus language early.` : `${main.splits} of ${main.votes} votes on ${main.issue.toLowerCase()} split; count votes before the hearing.`) : ''}`, null],
-      ['Expect pushback', watch.length ? `${watch.join(', ')} voted no or raised concerns on related items. Meet her on her terms (see her cards) and bring data on equity and neighborhood impact.` : 'None recorded on related items. ', watch.length ? null : (main ? main.dissenters : NA)],
+      ['Expect pushback', watch.length ? [
+        watchOut.length ? `${list(watchOut)} voted no or raised concerns on related items. ${one(watchOut) ? 'Meet her on her terms (see her card)' : 'Meet each on her own terms (see their cards)'}: show how lower permit and license costs help small and new businesses in ${one(watchOut) ? 'her ward' : 'their wards'}, and bring data on equity and neighborhood impact.` : '',
+        watchIn.length ? `${list(watchIn)} ${one(watchIn) ? 'is a first call but has' : 'are on the call list but have'} also raised concerns or voted no on related items; answer those concerns in the first meeting.` : ''].filter(Boolean).join(' ') : 'None recorded on related items. ', watch.length ? null : (main ? main.dissenters : NA)],
       ['Timing', k ? `Engage before first reading: ordinances took a median of ${k.ord_median_days} days to adoption and ${fPct(+k.ord_amended_share)} were amended along the way. ${fPct(+k.delays_adopted_share)} of delayed items were later adopted, so a layover is a window to shape amendments, not a defeat.` : NA, null],
       ['Show up', 'Submit written comments by noon the day before the public hearing, line up member-business testimony, and follow city lobbyist registration and reporting rules.', null],
     ];
@@ -313,12 +382,12 @@
 
     // member grid
     const gc = el('div', 'card'); gc.appendChild(el('h3', '', 'Role of each member on this topic'));
-    if (dash.key) { const ms = members() || []; gc.appendChild(dash.key([{ k: 'txt', ex: '', l: 'Card edge color = place in the outreach order:' }, ...ms.map((d) => ({ k: 'num', c: rankColor(d.rank), n: d.rank, l: d.member }))])); }
+    if (dash.key) gc.appendChild(dash.key([{ k: 'txt', ex: '', l: 'Outreach order for this topic (first calls, then fourth-vote targets, then the rest):' }, ...order.map((n) => ({ k: 'num', c: rankColor(tRank(n)), n: tRank(n), l: n }))]));
     const grid = el('div', 'grid'); gc.appendChild(grid); box.appendChild(gc);
-    for (const x of m) {
+    for (const x of m.slice().sort((a, b) => tRank(a.member) - tRank(b.member))) {
       const role = first.includes(x.member) ? 'Lead / first call' : toFour.some((y) => y.member === x.member) ? 'Fourth-vote target' : watch.includes(x.member) ? 'Persuade: has pushed back' : 'Keep informed';
-      const w = el('div', 'who'); w.dataset.row = x.member; w.style.borderLeftColor = rankColor(x.rank);
-      w.appendChild(el('b', '', `${x.member} · ${role}`));
+      const w = el('div', 'who'); w.dataset.row = x.member; w.style.borderLeftColor = rankColor(tRank(x.member));
+      w.appendChild(el('b', '', `#${tRank(x.member)} ${x.member} · ${role}`));
       w.appendChild(el('span', '', x.approach.split('. ')[0] + '.'));
       const lw = el('span'); lw.append('Frame: '); lw.appendChild(naSpan(x.lead_with)); w.appendChild(lw);
       if (nays.has(x.member)) w.appendChild(el('span', '', `Voted no on ${nays.get(x.member)} related item(s).`));

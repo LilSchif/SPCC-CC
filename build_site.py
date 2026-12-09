@@ -53,8 +53,17 @@ THEME = FONTS + '\n:root { --brand-logo: url(' + LOGO_URI + '); }\n' + THEME
 totals = list(csv.DictReader(open(os.path.join(OUT, 'totals.csv'))))[0]
 kp = list(csv.DictReader(open(os.path.join(OUT, 'b_kpis.csv'))))[0]
 FIRST, LAST, NEXT = totals['first_meeting'], totals['last_meeting'], kp.get('next_meeting', '')
+NEXT_WEEKLY = kp.get('next_meeting_basis') == 'weekly'  # no items laid over: the regular Wednesday meeting
 CURRENT = MB.current(LAST) or MB.current() or list(MB.M)   # members serving as of the latest minutes
-COUNCIL = [dict(m=m, full=MB.FULL[m][0], title=MB.FULL[m][1], ward=MB.WARD[m], color=MB.COLOR[m], current=m in CURRENT, champion=m in MB.CHAMPIONS) for m in MB.M]
+def _since(v):
+    m = re.match(r'(\d{4})-(\d{2})', v or '')
+    return f"{['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][int(m[2]) - 1]} {m[1]}" if m else ''
+def term_line(m):
+    """'On council since Jan 2024 · Term ends at the end of 2028', from members.csv (council_since, term_note)."""
+    r = next((x for x in MB.ROWS if x['member'] == m), {})
+    parts = [f"On council since {_since(r.get('council_since'))}" if _since(r.get('council_since')) else '', r.get('term_note', '')]
+    return ' · '.join(p for p in parts if p)
+COUNCIL = [dict(m=m, full=MB.FULL[m][0], title=MB.FULL[m][1], ward=MB.WARD[m], color=MB.COLOR[m], current=m in CURRENT, champion=m in MB.CHAMPIONS, term=term_line(m)) for m in MB.M]
 COUNCIL_JS = '<script>window.__COUNCIL__ = ' + json.dumps(COUNCIL).replace('</', '<\\/') + ';</script>'
 BUILT = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
 
@@ -212,7 +221,7 @@ def template(page, out=None):
     """Swap fixed date wording in the page sources for the dates in the current data, and give every page the same top."""
     page = re.sub(r'January 7 (–|through) October 28(, 2026)?', lambda m: f'{LONG(FIRST)} {m[1]} {LONG(LAST)}', page)
     page = page.replace('; the November 4 meeting had no minutes yet.', '.')
-    nxt = f'Next meeting: {d(NEXT, "%A, %B %d")}' if NEXT else 'Next meeting: no items scheduled to return in the latest minutes'
+    nxt = (f'Next meeting: {d(NEXT, "%A, %B %d")}' + (' (expected regular Wednesday meeting)' if NEXT_WEEKLY else '')) if NEXT else 'Next meeting: no items scheduled to return in the latest minutes'
     page = page.replace('Next meeting: Wednesday, November 4', nxt)
     if out in PAGE_INFO:
         group, title, ask = PAGE_INFO[out]
@@ -581,8 +590,14 @@ def home(meetings):
                 f'<a class="hm-open" href="minutes/{quote(latest["file"])}" target="_blank" rel="noopener">Open the minutes (PDF) <span aria-hidden="true">↗</span></a></div>')
     else:
         last = ''
-    nxt = (f'<div class="hm-s"><div class="hm-sl">Next meeting</div><div class="hm-sv">{d(NEXT, "%a, %b %d") if NEXT else "Not yet set"}</div>'
-           f'<div class="hm-ss">{len(watch)} business item{"s" if len(watch) != 1 else ""} returning' + (f': {", ".join(esc(w["file"]) for w in watch[:4])}' if watch else '') + '</div></div>')
+    sub_next = (f'{len(watch)} business item{"s" if len(watch) != 1 else ""} returning' + (f': {", ".join(esc(w["file"]) for w in watch[:4])}' if watch else '')) if watch else (f'{kp.get("items_laid_over")} item{"s" if kp.get("items_laid_over") != "1" else ""} laid over to this date · none are business items' if kp.get('items_laid_over', '0') not in ('', '0') else 'Regular weekly Wednesday meeting · no items were laid over')
+    nxt = (f'<div class="hm-s" id="hm-next" data-next="{NEXT}"><div class="hm-sl">Next meeting{" (expected)" if NEXT_WEEKLY else ""}</div><div class="hm-sv">{d(NEXT, "%a, %b %d") if NEXT else "Not yet set"}</div>'
+           f'<div class="hm-ss">{sub_next}</div></div>'
+           # if the site hasn't been rebuilt for a while and that date has passed, roll forward to the next Wednesday
+           '<script>(function(){var e=document.getElementById("hm-next");if(!e)return;var v=e.getAttribute("data-next");if(!v)return;var n=new Date(v+"T23:59:00"),t=new Date();if(n>=t)return;'
+           'var x=new Date(t.getFullYear(),t.getMonth(),t.getDate());x.setDate(x.getDate()+((3-x.getDay()+7)%7||7));'
+           'e.querySelector(".hm-sl").textContent="Next meeting (expected)";e.querySelector(".hm-sv").textContent=x.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"2-digit"});'
+           'e.querySelector(".hm-ss").textContent="Regular weekly Wednesday meeting · check the latest minutes for returning items";})();</script>')
     year = (f'<div class="hm-s"><div class="hm-sl">This year so far</div><div class="hm-sv">{int(t["votes"]):,} votes</div>'
             f'<div class="hm-ss">{round(float(t["unanimous_share"]) * 100)}% unanimous · {t["contested"]} split</div></div>')
     body = f"""{nav('index.html', False)}
@@ -615,8 +630,8 @@ def home(meetings):
     css = """<style>
 .hm { max-width: 1040px; margin: 0 auto; padding: 30px 20px 60px; font-family: var(--font-anthropic-sans); }
 .hm h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 2.3rem; margin: 0; }
-.hm-lede { color: var(--color-fg-muted); margin: 4px 0 18px; }
-.hm-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 10px; margin-bottom: 22px; }
+.hm-lede { color: var(--color-fg-muted); margin: 4px 0 24px; }
+.hm-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 10px; margin-bottom: 24px; }
 .hm-s { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 12px; padding: 12px 16px; }
 .hm-sl { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: #5b2a86; font-weight: 700; }
 .hm-sv { font-family: var(--font-anthropic-serif); font-size: 1.5rem; margin-top: 2px; }
@@ -634,13 +649,13 @@ a.hm-task:hover { border-color: #f15a25; transform: translateY(-1px); }
 .hm-chip:hover { border-color: #f15a25; }
 .hm-in { display: flex; gap: 6px; margin-top: 2px; }
 .hm-in input { flex: 1; min-width: 0; font: inherit; font-size: .9rem; padding: 8px 12px; border: 1px solid var(--color-border-line); border-radius: 999px; background: var(--color-bg); color: var(--color-fg); }
-.hm-more h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--color-fg-muted); margin: 28px 0 8px; }
+.hm-more h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--color-fg-muted); margin: 24px 0 8px; }
 .hm-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; }
 .hm-links a { display: block; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--color-border-line); color: var(--color-fg); text-decoration: none; }
 .hm-links a:hover { border-color: var(--color-fg-muted); }
 .hm-links b { display: block; font-weight: 600; }
 .hm-links span { font-size: .8rem; color: var(--color-fg-muted); }
-.hm-foot { margin-top: 28px; font-size: .75rem; color: var(--color-fg-muted); border-top: 1px solid var(--color-border-line); padding-top: 10px; }
+.hm-foot { margin-top: 24px; font-size: .75rem; color: var(--color-fg-muted); border-top: 1px solid var(--color-border-line); padding-top: 10px; }
 </style>"""
     go = """<script>document.querySelectorAll('form.hm-task').forEach((f) => f.addEventListener('submit', (e) => { e.preventDefault(); const v = f.querySelector('input').value.trim(); if (v) location.href = f.dataset.go.replace('&amp;', '&') + encodeURIComponent(v); }));</script>"""
     open(os.path.join(SITE, 'index.html'), 'w', encoding='utf-8').write(shell('St. Paul City Council 2026', body, css, go + '\n' + site_data() + f'\n<script>{js(SITEJS)}</script>'))
@@ -726,7 +741,7 @@ def research():
             secs.setdefault(r['section'], []).append(r['text'])
             short.setdefault(r['section'], []).append(r.get('short') or r['text'])
         short.pop('Best way to reach', None)
-        members.append(dict(m=c['member'], full=c['full_name'], title=c['title'], ward=w, color=MB.COLOR.get(c['member']) or MEMBER_COLORS.get(w, '#8c8577'),
+        members.append(dict(m=c['member'], full=c['full_name'], title=c['title'], ward=w, term=term_line(c['member']), color=MB.COLOR.get(c['member']) or MEMBER_COLORS.get(w, '#8c8577'),
                             phone=c['phone'], email=c['email'], page=c['ward_page'], aide=c['legislative_aide'], room=c['room'], photo=headshot(c['member']),
                             asof=c.get('as_of', ''), interviewed=fr[0]['interviewed'] if fr else '',
                             best=secs.pop('Best way to reach', []), secs=[[k, v] for k, v in secs.items()], short=[[k, v] for k, v in short.items()],
@@ -762,7 +777,8 @@ def research():
 <div id="print-sheet" aria-hidden="true"></div>"""
     css = """<style>
 .rs { max-width: 1100px; margin: 0 auto; padding: 30px 20px 60px; font-family: var(--font-anthropic-sans); }
-.rs-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.rs-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.rs .sa-guide { margin: 0 0 16px; }
 .rs h1 { font-size: 2.1rem; margin: 0; }
 .rs h2 { margin: 0 0 4px; font-size: 1.2rem; color: #2a0157; }
 .rs-print { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: .9rem; font-weight: 700; color: #fff; background: #2a0157; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; }
@@ -780,7 +796,10 @@ def research():
 .rs-m { font: inherit; text-align: left; background: #fff; border: 1.5px solid var(--color-border-line); border-top: 5px solid var(--mc); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: transform .12s, box-shadow .12s; color: var(--color-fg); }
 .rs-m:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(42,1,87,.12); }
 .rs-m[aria-selected=true] { border-color: var(--mc); background: var(--mt); box-shadow: 0 8px 22px rgba(42,1,87,.14); }
-.rs-m .rs-mh { display: flex; align-items: center; gap: 7px; }
+.rs-m .rs-mh { display: flex; align-items: center; gap: 7px; min-height: calc(2 * 1.2 * .9rem); }
+.rs-m .rs-st { margin-top: auto; padding-top: 2px; }
+.rs-mt { display: block; font-size: .72rem; color: var(--color-fg-muted); margin-top: 3px; }
+.rs-term { font-size: .8rem; color: var(--color-fg-muted); margin-top: 2px; }
 .rs-face { display: block; width: 64px; height: 64px; border-radius: 50%; object-fit: cover; object-position: center 20%; border: 3px solid var(--mc); background: var(--mt); margin: 2px auto 8px; box-sizing: border-box; }
 .rs-face.rs-ini { display: grid; place-items: center; font-weight: 800; font-size: 1.25rem; color: #2a0157; letter-spacing: .02em; }
 .rs-facew { position: relative; flex: none; }
@@ -798,16 +817,17 @@ def research():
 .rs-xh .rs-wn { width: 40px; height: 40px; font-size: 1.05rem; }
 .rs-xh h3 { margin: 0; font-size: 1.3rem; color: #2a0157; }
 .rs-xh .rs-sub { font-size: .85rem; color: var(--color-fg-muted); }
-.rs-xh .rs-print { margin-left: auto; }
+.rs-xh > div:not(.rs-facew) { flex: 1 1 16rem; min-width: 0; }
+.rs-xh .rs-print { margin-left: auto; flex: none; }
 .rs-xb { padding: 14px 18px 18px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; }
 @media (max-width: 760px) { .rs-xb { grid-template-columns: 1fr; } }
-.rs-lab { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #b9420c; margin: 10px 0 4px; }
+.rs-lab { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #b9420c; margin: 16px 0 6px; }
 .rs-lab:first-child { margin-top: 0; }
 .rs-best { margin: 0; padding: 0; list-style: none; counter-reset: b; }
 .rs-best li { counter-increment: b; position: relative; padding: 6px 0 6px 32px; font-size: .92rem; line-height: 1.4; border-bottom: 1px solid var(--color-border-line); }
 .rs-best li:last-child { border-bottom: 0; }
 .rs-best li::before { content: counter(b); position: absolute; left: 0; top: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--mc); color: var(--mtx); font-weight: 800; font-size: .74rem; }
-.rs-ct { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .9rem; background: #f7f6fa; border-radius: 10px; padding: 10px 12px; }
+.rs-ct { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .9rem; background: #f7f6fa; border-radius: 10px; padding: 10px 12px; margin: 0; }
 .rs-ct dt { color: var(--color-fg-muted); font-size: .8rem; padding-top: 1px; }
 .rs-ct dd { margin: 0; }
 .rs-ct a { color: #5b2a86; font-weight: 600; }
@@ -881,6 +901,7 @@ def research():
     const b = h('button', 'rs-m'); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.m = m.m; paint(b, m);
     b.appendChild(face(m, 'rs-face'));
     const hd = h('span', 'rs-mh'); hd.append(h('span', 'rs-wn', m.ward), h('b', '', m.full)); b.appendChild(hd);
+    if (m.term) b.appendChild(h('span', 'rs-mt', m.term.split(' · ')[0].replace('On council since', 'Since')));
     b.title = `${m.title} ${m.full}, Ward ${m.ward}`; b.append(h('small', '', `Ward ${m.ward}`), h('span', 'rs-st' + (m.interviewed ? '' : ' no'), m.interviewed ? '● Interviewed' : '○ Not yet'));
     b.addEventListener('click', () => pick(sel === m.m ? null : m.m, true));
     strip.appendChild(b);
@@ -900,7 +921,7 @@ def research():
   function detail(m) {
     const box = $('#rs-detail'); box.replaceChildren(); if (!m) return;
     const x = h('div', 'rs-x'); paint(x, m);
-    const hd = h('div', 'rs-xh'); const nm = h('div'); nm.append(h('h3', '', m.full), h('div', 'rs-sub', `${m.title} · Ward ${m.ward} · ${m.interviewed ? 'Office interviewed ' + m.interviewed : 'Not interviewed yet'}`));
+    const hd = h('div', 'rs-xh'); const nm = h('div'); nm.append(h('h3', '', m.full), h('div', 'rs-sub', `${m.title} · Ward ${m.ward} · ${m.interviewed ? 'Office interviewed ' + m.interviewed : 'Not interviewed yet'}`)); if (m.term) nm.append(h('div', 'rs-term', m.term));
     const pb = printBtn('Print one-pager'); pb.addEventListener('click', () => print1(m));
     const fw = h('span', 'rs-facew'); fw.append(face(m, 'rs-face big'), h('span', 'rs-wn', m.ward));
     hd.append(fw, nm, pb); x.appendChild(hd);
@@ -990,7 +1011,7 @@ def outreach():
     for c in council_contacts():
         w = c['ward']; m = cm.get(c['member'], {}); mine = office_notes(found, c['member'], w)
         sec = lambda k: [(r.get('short') or r['text']) for r in mine if r['section'] == k]
-        members.append(dict(m=c['member'], full=c['full_name'], title=c['title'], ward=w, color=MB.COLOR.get(c['member']) or MEMBER_COLORS.get(w, '#8c8577'),
+        members.append(dict(m=c['member'], full=c['full_name'], title=c['title'], ward=w, term=term_line(c['member']), color=MB.COLOR.get(c['member']) or MEMBER_COLORS.get(w, '#8c8577'),
                             aide=c['legislative_aide'], phone=c['phone'], email=c['email'],
                             lead_with=clean(m.get('lead_with')), engage_on=clean(m.get('engage_on')), cautions=clean(m.get('cautions')),
                             stance=clean(m.get('stance')), closest=m.get('closest', ''), maj=float(m.get('majority_share') or 0),
@@ -1045,14 +1066,14 @@ def help_page():
 .hp-goal h3 { margin: 10px 0 6px; font-size: 1.05rem; color: #2a0157; }
 .hp-goal p { margin: 0 0 10px; line-height: 1.5; font-size: .92rem; }
 .hp-goal a { margin-top: auto; color: #5b2a86; font-weight: 700; }
-.hp-lede { line-height: 1.55; }
+.hp-lede { line-height: 1.55; margin: 0 0 12px; }
 .hp-steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .hp-steps li { background: #fff; border: 1px solid var(--color-border-line); border-radius: 10px; padding: 12px 16px; }
 .hp-when { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #b9420c; }
 .hp-steps b { display: block; margin: 2px 0; color: #2a0157; }
 .hp-steps p { margin: 0; line-height: 1.5; font-size: .92rem; }
 .hp-steps code { background: #f1e8f0; padding: 1px 5px; border-radius: 4px; font-size: .85em; }
-.hp-more { margin-top: 18px; }
+.hp-more { margin-top: 28px; }
 </style>"""
     open(os.path.join(SITE, 'help.html'), 'w', encoding='utf-8').write(shell('About this site', body, css, site_data() + f'\n<script>{js(SITEJS)}</script>'))
 

@@ -17,6 +17,8 @@
 
 
   // ward office contact, from narrative/ward_contacts.csv
+  // 'On council since … · Term ends …', from members.csv (window.__COUNCIL__)
+  const termOf = (m) => ((window.__COUNCIL__ || []).find((x) => x.m === m) || {}).term || '';
   const wardLine = (m, cls) => {
     const rows = (dash.data('ward_contacts') || {}).data || [];
     const r = rows.find((x) => x.member === m); if (!r) return null;
@@ -27,6 +29,7 @@
     if (r.email) { const a = document.createElement('a'); a.href = 'mailto:' + r.email; a.textContent = r.email; add(a); }
     if (r.ward_page) { const a = document.createElement('a'); a.href = r.ward_page; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ward page ↗'; add(a); }
     if (r.legislative_aide) { const s = document.createElement('span'); s.className = 'ward-aide'; s.textContent = `Legislative aide: ${r.legislative_aide}`; box.appendChild(document.createElement('br')); box.appendChild(s); }
+    if (termOf(m)) { const t = document.createElement('span'); t.className = 'ward-aide'; t.textContent = termOf(m); box.appendChild(document.createElement('br')); box.appendChild(t); }
     return box;
   };
   dash.draw('wardcontact', (box) => {
@@ -98,7 +101,7 @@
   });
 
   // ---------- gauge ----------
-  const gauge = (box, value, label, sub) => {
+  const gauge = (box, value, label, sub, fill) => {
     box.replaceChildren();
     const W = Math.max(140, box.clientWidth), H = Math.min(120, W * 0.6), r = Math.min(W / 2 - 6, H - 14), cx = W / 2, cy = H - 8;
     const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
@@ -107,7 +110,7 @@
     g.append('path').attr('d', arc({ startAngle: -Math.PI / 2, endAngle: Math.PI / 2 })).attr('fill', 'var(--color-border-line)');
     if (value != null && !isNaN(value)) {
       const v = Math.max(0, Math.min(1, value));
-      g.append('path').attr('d', arc({ startAngle: -Math.PI / 2, endAngle: -Math.PI / 2 + Math.PI * v })).attr('fill', v < 0.75 ? 'var(--cds-chart-status-critical)' : dash.colors[0]);
+      g.append('path').attr('d', arc({ startAngle: -Math.PI / 2, endAngle: -Math.PI / 2 + Math.PI * v })).attr('fill', fill || dash.colors[0]);
     }
     g.append('text').attr('y', -r * 0.18).attr('text-anchor', 'middle').attr('font-family', 'var(--font-anthropic-serif)').attr('font-size', Math.max(18, r * 0.40)).attr('font-weight', 600).attr('data-fit', r * 0.74 * 1.7).attr('fill', 'var(--color-fg)').text(label);
     if (sub) g.append('text').attr('y', 0).attr('text-anchor', 'middle').attr('font-size', 10).attr('data-fit', r * 0.74 * 1.9).attr('fill', 'var(--color-fg-muted)').text(sub);
@@ -152,7 +155,7 @@
       const c = document.createElement('button'); c.className = 'mcard'; c.type = 'button';
       c.addEventListener('click', () => { go(m); document.getElementById('top').scrollIntoView(); });
       const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = r.full_name;
-      const rl = document.createElement('div'); rl.className = 'rl'; rl.textContent = r.role;
+      const rl = document.createElement('div'); rl.className = 'rl'; rl.textContent = r.role + (termOf(m) ? ' · ' + termOf(m).split(' · ')[0].replace('On council since', 'since') : '');
       const g = document.createElement('div'); g.className = 'chart gauge'; g.style.minHeight = '5.5rem';
       c.append(nm, rl, g);
       meterRow(c, 'Yea / nay / absent', [[+r.yea_share, color.yea()], [+r.nay_share, color.nay()], [+r.absent_share, 'transparent']], fInt(+r.nay) + ' nay');
@@ -295,7 +298,16 @@
     if (!r) { box.replaceChildren(); return; }
     const f = box.dataset.field, v = r[f];
     const sub = f === 'participation' ? `absent on ${fInt(+r.absent)} of ${fInt(+r.votes)}` : `${fInt(+r.with_majority)} of ${fInt(+r.split_votes_cast)} split votes`;
-    gauge(box, v === '' ? null : +v, v === '' ? '—' : fPct(+v), sub);
+    const maj = f === 'majority_share';
+    gauge(box, v === '' ? null : +v, v === '' ? '—' : fPct(+v), sub, maj ? dash.colors[1] : dash.colors[0]);
+    // spell out what each color means
+    if (dash.key) {
+      const items = maj
+        ? [{ k: 'sw', c: dash.colors[1], l: `Sided with the majority (${fInt(+r.with_majority)})` }, { k: 'sw', c: 'line', l: `On the losing side (${fInt(+r.split_votes_cast - +r.with_majority)})` }]
+        : [{ k: 'sw', c: dash.colors[0], l: `Voted (${fInt(+r.votes - +r.absent)})` }, { k: 'sw', c: 'line', l: `Absent (${fInt(+r.absent)})` }];
+      const kk = dash.key(items); kk.classList.add('gkey'); box.appendChild(kk);
+      if (maj) box.appendChild(Object.assign(document.createElement('p'), { className: 'gnote', textContent: 'Counts only split votes she took part in. The color is the same for every member; it does not mean good or bad.' }));
+    }
   });
   dash.draw('mmeters', (box) => {
     const r = memberRow(); box.replaceChildren(); if (!r) return;

@@ -14,7 +14,8 @@ BIZ=[
 def biz(file,title):
     s=file+' '+title
     if file.startswith('RLH'): return None
-    for n,rx in BIZ:
+    # a sound variance or festival is an event even when the applicant is a utility (e.g. Xcel Energy)
+    for n,rx in sorted(BIZ,key=lambda b:b[0]!='Events, festivals & sound permits'):
         if re.search(rx,s,re.I): return n
     return None
 full={}; items_all=[]

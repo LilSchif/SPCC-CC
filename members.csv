@@ -1,8 +1,8 @@
-member,full_name,title,ward,color,term_start,term_end,chamber_champion
-Noecker,Rebecca Noecker,Council President,2,#f15a25,,,
-Yang,Nelsie Yang,Vice President,6,#6aaed6,,,
-Kim,HwaJeong Kim,Councilmember,5,#e0a030,,,
-Bowie,Anika Bowie,Councilmember,1,#2f6eb5,,,
-Jost,Saura Jost,Councilmember,3,#1f8a78,,,
-Johnson,Cheniqua Johnson,Councilmember,7,#8c8577,,,
-Coleman,Molly Coleman,Councilmember,4,#b5658f,,,yes
+member,full_name,title,ward,color,term_start,term_end,chamber_champion,council_since,term_note
+Noecker,Rebecca Noecker,Council President,2,#f15a25,,2026-12-31,,2016-01,"Leaving Dec 31, 2026 (elected to the Ramsey County Board); an interim member is appointed in Jan 2027"
+Yang,Nelsie Yang,Vice President,6,#6aaed6,,,,2020-01,Term ends Jan 2028 (next election Nov 2027)
+Kim,HwaJeong Kim,Councilmember,5,#e0a030,,,,2024-01,Term ends Jan 2028 (next election Nov 2027)
+Bowie,Anika Bowie,Councilmember,1,#2f6eb5,,,,2024-01,Term ends Jan 2028 (next election Nov 2027)
+Jost,Saura Jost,Councilmember,3,#1f8a78,,,,2024-01,Term ends Jan 2028 (next election Nov 2027)
+Johnson,Cheniqua Johnson,Councilmember,7,#8c8577,,,,2024-01,Term ends Jan 2028 (next election Nov 2027)
+Coleman,Molly Coleman,Councilmember,4,#b5658f,,,yes,2025-08,Term ends Jan 2028 (next election Nov 2027)
