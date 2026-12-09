@@ -243,7 +243,7 @@
           `${int(lr.votes)} votes read through the ${L} lens this year; ${pct(lr.unanimous_share)} passed with no dissent and ${int(lr.splits)} split.`,
           pm.length && `Works this lens most: ${pm.slice(0, 3).map((r) => `${r.member} (${d3.format('.1f')(+r.index)}×)`).join(', ')} the council's average share.`,
           lr.champion_1 && `Leads on it: ${lr.champion_1} (${int(lr.champion_1_n)}) and ${lr.champion_2} (${int(lr.champion_2_n)}).`,
-          inLens.length ? `Next meeting ${dlong(k.next_meeting)}: ${inLens.length} of ${watch.length} returning business item${watch.length === 1 ? '' : 's'} read through this lens (${inLens.map((w) => w.file).join(', ')}).` : `None of the ${watch.length} business items returning ${dlong(k.next_meeting)} read through this lens.`,
+          inLens.length ? `${inLens.length} of ${watch.length} returning business item${watch.length === 1 ? '' : 's'} read through this lens: ${inLens.map((w) => `${w.file} (${dlong(w.next_meeting)})`).join(', ')}.` : `None of the ${watch.length} returning business items read through this lens.`,
           use,
         ]));
         S.add(kpis([
@@ -281,7 +281,9 @@
       S.sub = `Business-related decisions, coalitions and timing · ${span}`;
       const usual = bm.filter((r) => r.coalition.startsWith('Usually')).map((r) => r.member);
       S.add(glance([
-        watch.length ? `Next meeting ${dlong(k.next_meeting)}: ${watch.length} business item${watch.length > 1 ? 's' : ''} return (${watch.map((w) => w.file).join(', ')}).` : 'No business items are scheduled to return in the latest minutes.',
+        (() => { const wn = watch.filter((w) => w.next_meeting === k.next_meeting), later = watch.filter((w) => w.next_meeting !== k.next_meeting);
+          const tail = later.length ? ` Later: ${later.map((w) => `${w.file} (${dlong(w.next_meeting)})`).join(', ')}.` : '';
+          return wn.length ? `Next meeting ${dlong(k.next_meeting)}: ${wn.length} business item${wn.length > 1 ? 's' : ''} return${wn.length > 1 ? '' : 's'} (${wn.map((w) => w.file).join(', ')}).${tail}` : watch.length ? `No business items return ${dlong(k.next_meeting)}.${tail}` : 'No business items are scheduled to return in the latest minutes.'; })(),
         `${pct(k.biz_unanimous_share)} of ${int(k.biz_votes)} business votes were unanimous: shape items before they reach the floor.`,
         `${k.min_winning_yeas} of ${k.seats} votes carry a split vote. Usually in the majority: ${usual.join(', ') || '—'}.`,
         `Ordinances take a median of ${int(k.ord_median_days)} days to adoption and ${pct(k.ord_amended_share)} are amended; ${pct(k.delays_adopted_share)} of delayed items were later adopted.`,
@@ -381,7 +383,9 @@
       S.add(glance([
         tq && `Topic: “${tq.q}”. The Chamber favors limiting barriers to entry for businesses; this order is for this topic.`,
         cm[0] && `Start with ${cm[0].full_name} (${cm[0].stance.toLowerCase()}), then build to ${k.min_winning_yeas || 4} of ${k.seats || 7} votes in the order below.`,
-        watch.length ? `Next meeting ${dlong(watch[0].next_meeting)}: ${watch.map((w) => w.file).join(', ')}. Written comments are due by noon the day before.` : 'No business items are scheduled to return in the latest minutes.',
+        (() => { const ws = watch.slice().sort((a, b) => a.next_meeting.localeCompare(b.next_meeting)); if (!ws.length) return 'No business items are scheduled to return in the latest minutes.';
+          const d0 = ws[0].next_meeting, wn = ws.filter((w) => w.next_meeting === d0), later = ws.filter((w) => w.next_meeting !== d0);
+          return `Next meeting ${dlong(d0)}: ${wn.map((w) => w.file).join(', ')}.${later.length ? ` Later: ${later.map((w) => `${w.file} (${dlong(w.next_meeting)})`).join(', ')}.` : ''} Written comments are due by noon the day before.`; })(),
         `Frame every ask in the Chamber's own values: a strong business climate is a strong community; equity is the lens.`,
       ]));
       S.add(section('Outreach order', grid([

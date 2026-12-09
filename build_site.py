@@ -590,7 +590,9 @@ def home(meetings):
                 f'<a class="hm-open" href="minutes/{quote(latest["file"])}" target="_blank" rel="noopener">Open the minutes (PDF) <span aria-hidden="true">↗</span></a></div>')
     else:
         last = ''
-    sub_next = (f'{len(watch)} business item{"s" if len(watch) != 1 else ""} returning' + (f': {", ".join(esc(w["file"]) for w in watch[:4])}' if watch else '')) if watch else (f'{kp.get("items_laid_over")} item{"s" if kp.get("items_laid_over") != "1" else ""} laid over to this date · none are business items' if kp.get('items_laid_over', '0') not in ('', '0') else 'Regular weekly Wednesday meeting · no items were laid over')
+    wnext = [w for w in watch if w['next_meeting'] == NEXT]  # business items returning at the next meeting (others return later)
+    later = len(watch) - len(wnext)
+    sub_next = (f'{len(wnext)} business item{"s" if len(wnext) != 1 else ""} returning: {", ".join(esc(w["file"]) for w in wnext[:4])}' + (f' · {later} more later' if later else '')) if wnext else (f'No business items this week · {later} return later' if later else None) or (f'{kp.get("items_laid_over")} item{"s" if kp.get("items_laid_over") != "1" else ""} laid over to this date · none are business items' if kp.get('items_laid_over', '0') not in ('', '0') else 'Regular weekly Wednesday meeting · no items were laid over')
     nxt = (f'<div class="hm-s" id="hm-next" data-next="{NEXT}"><div class="hm-sl">Next meeting{" (expected)" if NEXT_WEEKLY else ""}</div><div class="hm-sv">{d(NEXT, "%a, %b %d") if NEXT else "Not yet set"}</div>'
            f'<div class="hm-ss">{sub_next}</div></div>'
            # if the site hasn't been rebuilt for a while and that date has passed, roll forward to the next Wednesday

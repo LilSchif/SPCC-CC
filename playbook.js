@@ -151,7 +151,8 @@
     dlg.showModal(); x.focus();
   };
   dash.draw('watch', (box) => {
-    const rows = ok('b_watch'); box.replaceChildren(); if (!rows) return;
+    const rows = (ok('b_watch') || []).slice().sort((a, b) => a.next_meeting.localeCompare(b.next_meeting) || a.file.localeCompare(b.file)); box.replaceChildren();
+    if (!rows.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'No business items were laid over in the latest minutes. Check the next agenda on Legistar once it is posted.'; box.appendChild(p); return; }
     for (const r of rows) {
       const c = document.createElement('button'); c.type = 'button'; c.className = 'wcard'; c.style.borderLeftColor = issueColor(r.issue);
       c.setAttribute('aria-haspopup', 'dialog'); c.title = 'Open the full summary';
