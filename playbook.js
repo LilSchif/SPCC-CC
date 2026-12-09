@@ -101,7 +101,7 @@
       const u = +iss.unanimous_share;
       li([`${r.issue} items passed with no dissent `, B(fPct(u)), ` of the time this year (${fInt(+iss.splits)} split vote${+iss.splits === 1 ? '' : 's'}). `, u < 1 ? 'This is an issue that has divided the council, so early outreach can change the outcome.' : 'These almost always pass unanimously, so the time to shape the details is before the final vote.']);
     }
-    if (r.persia) li(['Reads through the ', B(r.persia.replace(' · ', ' and ')), ` lens${r.persia.includes('·') ? 'es' : ''}: frame the ask in those terms.`]);
+    if (r.persia && !/^NOT AVAILABLE/i.test(r.persia)) li(['Reads through the ', B(r.persia.replace(' · ', ' and ')), ` lens${r.persia.includes('·') ? 'es' : ''}: frame the ask in those terms.`]);
     sum.appendChild(ul); body.appendChild(sum);
 
     // who to call
@@ -175,7 +175,7 @@
   const LENSES = ['Political', 'Economic', 'Religious', 'Social', 'Intellectual', 'Artistic'];
   const lensColor = (l) => dash.colors[LENSES.indexOf(l) % dash.colors.length];
   const lensChips = (parent, str) => {
-    for (const l of (str || '').split(' · ').filter(Boolean)) { const s = document.createElement('span'); s.className = 'tag'; s.style.borderColor = lensColor(l); s.textContent = l; parent.appendChild(s); }
+    for (const l of (str || '').split(' · ').filter((x) => x && !/^NOT AVAILABLE/i.test(x))) { const s = document.createElement('span'); s.className = 'tag'; s.style.borderColor = lensColor(l); s.textContent = l; parent.appendChild(s); }
   };
   // ---------- shared focus: one PERSIA lens and/or one business issue at a time ----------
   const F = { lens: null, issue: null };

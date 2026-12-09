@@ -1,7 +1,7 @@
 import json, re, csv, collections
 exec(open('scripts/biz.py').read().split('# pending items')[0])
 L=[('Political', r'appoint|electing|officers|council committee|appendix a-2|legislative agenda|special counsel|ballot|urging|calling (on|upon)|denounc|defending|immigra|\bICE\b|federal (immigration|agents|operations|government|administration)|administrative ordinance|department of safety|disposition of city property|scrivener|animal control|planning commission|law enforcement|surveillance|\bflock\b|rule of law|constitution|charter|city clerk|city council staff|mayor.s |governor|state of minnesota|divest|data practices|audit committee|rules'),
- ('Economic', r'garbage|trash|solid waste|sewer|water (charges|fees|rates|services)|utilit|charges\b|budget|grant|bonds?\b|levy|assessment|tax increment|\bTIF\b|\bSTAR\b|DEED|redevelop|economic|license|liquor|tobacco|adverse action|penalty|franchise|fees?\b|rates?\b|wage|labor|business|contract|lease|financ|fund|donation|port authority|opportunity zone|commercial|valet|purchase|rezon|zoning|plat\b|development|paving|overlay|sewer|transit|\bline\b|vacate|easement|right-of-way|special service district|operating plan|golf|salt storage|developers?|utility|energy|opt-in|drive-through|ford.s area|appendix c-2|minnesota department of'),
+ ('Economic', r'sustainable building|building ordinance|building code|civil penalt|administrative citation|garbage|trash|solid waste|sewer|water (charges|fees|rates|services)|utilit|charges\b|budget|grant|bonds?\b|levy|assessment|tax increment|\bTIF\b|\bSTAR\b|DEED|redevelop|economic|license|liquor|tobacco|adverse action|penalty|franchise|fees?\b|rates?\b|wage|labor|business|contract|lease|financ|fund|donation|port authority|opportunity zone|commercial|valet|purchase|rezon|zoning|plat\b|development|paving|overlay|sewer|transit|\bline\b|vacate|easement|right-of-way|special service district|operating plan|golf|salt storage|developers?|utility|energy|opt-in|drive-through|ford.s area|appendix c-2|minnesota department of'),
  ('Religious', r'church|faith|\bEid\b|ramadan|religio|dalai lama|tibetan|congregation|temple|mosque|synagogue|nativity|parish|diocese|catholic|lutheran|christian|islamic|jewish|buddhist|interfaith|ministry|ministries'),
  ('Social', r'^RLH|housing|tenant|\brent(al|ers?)?\b|evict|homeless|encampment|shelter|public safety|police|fire\b|violence|crime|health|youth|senior|heritage|juneteenth|pride|lgbt|gender|immigrant|refugee|community|recover|sober|disab|equity|families|neighborhood|domestic|day of|month\b|celebrat|honor|recogniz|commemorat|peace|traffic safety|accessib|food|child|\bday\b|climate|resilien|parks?\b|abatement|nuisance|razing|tree preservation'),
  ('Intellectual', r'librar|study|report|research|universit|college|school|academy|education|training|data practices|audit committee|wilder|bookstore|history|professor|scholar|learning|science|census'),
@@ -72,7 +72,8 @@ wr=list(csv.DictReader(open('out/b_watch.csv')))
 for r in wr:
     if r['movers'] in ('none recorded',''): r['movers']=NA
     if r['last_tally']=='no roll call yet': r['last_tally']=NA
-    if not r['persia']: r['persia']=NA
+    # every watch item is a business item: if no keyword matched, read it through the Economic lens
+    if not r['persia']: r['persia']='Economic'
 w('b_watch.csv',wr,['file','item','issue','next_meeting','stage','last_action_date','last_tally','movers','persia'])
 addcol('b_log.csv',lambda r: lenses(r['file'],r['item']))
 for r in ls: print(r['lens'],r['votes'],r['unanimous_share'],r['splits'],r['champion_1'],r['champion_2'])
